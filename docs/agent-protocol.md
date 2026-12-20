@@ -1,82 +1,104 @@
-# Windows Agent protocol
+# Протокол взаимодействия Windows Agent
 
-## Connection
+## Подключение
 
-The Agent opens wss://llm.mikosmart.opik.net/agent/ws and authenticates with:
-Authorization: Bearer <AGENT_TOKEN>
+Agent самостоятельно устанавливает исходящее WSS-соединение с адресом:
 
-The shared token must be at least 32 characters and must not be reused as a user API token. TLS is mandatory outside local development. The server checks the node_id against COMPUTE_NODE_ID.
+    wss://llm.mikosmart.opik.net/agent/ws
 
-## Server-to-Agent command
+Аутентификация выполняется заголовком:
 
-{
-  "type": "command",
-  "request_id": "uuid",
-  "command": "ollama.tags",
-  "payload": {}
-}
+    Authorization: Bearer <AGENT_TOKEN>
 
-Cancellation:
-{
-  "type": "cancel",
-  "request_id": "uuid"
-}
+Секрет `AGENT_TOKEN` должен содержать не менее 32 символов. Не используйте для него значение пользовательского API-токена: это отдельный секрет для связи Agent с сервером. При первом подключении Backend сверяет `node_id` из сообщения `hello` со значением `COMPUTE_NODE_ID`.
 
-## Agent-to-server messages
+В production задайте для Agent HTTPS-адрес сервера. Agent формирует WSS-адрес при схеме `https` и незашифрованный WS-адрес при схеме `http`. Приложение само по себе не запрещает использование WS, поэтому за пределами локальной разработки необходимо использовать HTTPS/WSS.
 
-hello / heartbeat:
-{
-  "type": "heartbeat",
-  "data": {
-    "node_id": "main-pc",
-    "agent_version": "0.1.0",
-    "hardware": {},
-    "ollama": {"version": "…"},
-    "models": [],
-    "loaded_models": [],
-    "ollama_available": true
-  }
-}
+## Команды от сервера к Agent
 
-Non-streaming result:
-{
-  "type": "result",
-  "request_id": "uuid",
-  "ok": true,
-  "data": {}
-}
+Сервер отправляет команду с уникальным идентификатором запроса:
 
-Streaming result:
-{
-  "type": "stream_chunk",
-  "request_id": "uuid",
-  "data": {}
-}
-{
-  "type": "stream_end",
-  "request_id": "uuid"
-}
+    {
+      "type": "command",
+      "request_id": "uuid",
+      "command": "ollama.tags",
+      "payload": {}
+    }
 
-Errors use result with ok=false, or stream_error followed by stream_end. The Backend correlates replies by request_id.
+Отмена выполняющейся команды:
 
-## Initial command set
+    {
+      "type": "cancel",
+      "request_id": "uuid"
+    }
 
-- system.snapshot
-- ollama.tags
-- ollama.ps
-- ollama.activate
-- ollama.unload
-- ollama.delete
-- ollama.show
-- ollama.chat
-- hf.list_files
-- model.import.url
-- model.import.local
-- model.import.transfer
-- fs.list
+Идентификатор `request_id` связывает ответ Agent с исходным запросом. Благодаря этому в одном WebSocket-соединении могут одновременно обрабатываться несколько команд.
 
-Commands are a fixed allow-list. The Agent does not expose arbitrary shell or PowerShell execution.
+## Сообщения от Agent к серверу
 
-## Operational guidance
+При подключении Agent сначала отправляет сообщение `hello`. Затем с заданным интервалом отправляет сообщения `heartbeat`. Их поле `data` содержит снимок состояния:
 
-Keep Ollama on localhost. Configure allowed file roots explicitly with LLM_AGENT_ALLOWED_ROOTS. Store the Agent token in a local .env file readable only by the Windows user who runs the Agent. Use the same token in the server's deploy/.env.
+    {
+      "type": "hello",
+      "data": {
+        "node_id": "main-pc",
+        "agent_version": "0.1.0",
+        "hardware": {},
+        "ollama": {"version": "…"},
+        "models": [],
+        "loaded_models": [],
+        "ollama_available": true
+      }
+    }
+
+Периодическое сообщение `heartbeat` использует ту же структуру данных.
+
+Ответ на команду без потоковой передачи:
+
+    {
+      "type": "result",
+      "request_id": "uuid",
+      "ok": true,
+      "data": {}
+    }
+
+Потоковый ответ передаётся фрагментами:
+
+    {
+      "type": "stream_chunk",
+      "request_id": "uuid",
+      "data": {}
+    }
+
+После последнего фрагмента отправляется:
+
+    {
+      "type": "stream_end",
+      "request_id": "uuid"
+    }
+
+При ошибке Agent возвращает `result` с `ok: false` либо отправляет `stream_error`, а затем `stream_end`. Backend сопоставляет все ответы с исходным запросом по `request_id`.
+
+## Поддерживаемые команды
+
+Agent принимает только команды из фиксированного списка:
+
+- `system.snapshot`
+- `ollama.tags`
+- `ollama.ps`
+- `ollama.activate`
+- `ollama.unload`
+- `ollama.delete`
+- `ollama.show`
+- `ollama.chat`
+- `hf.list_files`
+- `model.import.url`
+- `model.import.local`
+- `model.import.transfer`
+- `fs.list`
+
+Произвольное выполнение команд оболочки или PowerShell через протокол не предоставляется.
+
+## Эксплуатация и безопасность
+
+Ollama должна оставаться доступной только через локальный адрес Windows-ПК. Явно задайте разрешённые каталоги импорта в `LLM_AGENT_ALLOWED_ROOTS`. Секрет Agent храните в локальном файле `.env`; ограничьте доступ к этому файлу учётной записью Windows, под которой запускается Agent. На сервере задайте то же значение `AGENT_TOKEN` в `deploy/.env`.

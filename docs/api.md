@@ -1,73 +1,88 @@
-# API reference
+# Справочник API
 
-Administrative routes use the browser session cookie. All /v1 routes require Authorization: Bearer <API_TOKEN>. The Agent protocol uses a separate AGENT_TOKEN and is not a user API.
+Административные маршруты используют cookie браузерной сессии. Все маршруты `/v1` требуют заголовок `Authorization: Bearer <API_TOKEN>`. Для протокола Agent используется отдельный секрет `AGENT_TOKEN`; он не заменяет пользовательский API-токен.
 
-## OpenAI-compatible API
+## API, совместимый с OpenAI
 
 ### GET /v1/models
 
-Returns the active model if configured. The model ID is the exact Ollama model tag. Returns an empty list when no model is active.
+Возвращает список моделей в формате OpenAI. В список включается только текущая активная модель. Если активная модель не выбрана, возвращается пустой список.
 
 ### GET /v1/models/{id}
 
-Returns metadata for the active model ID.
+Возвращает метаданные активной модели. Для любого другого идентификатора возвращается HTTP 404.
 
 ### POST /v1/chat/completions
 
-Supported request fields:
-- model: active model ID, active or default.
-- messages: OpenAI chat messages.
-- stream: boolean.
-- temperature, top_p, top_k, max_tokens, max_completion_tokens, seed, stop.
-- tools: OpenAI function tool definitions; Ollama tool calls are converted to OpenAI tool_calls.
-- response_format: json_object or json_schema adapter.
-- keep_alive: Ollama keep-alive override.
+Поддерживаются следующие поля запроса:
 
-Only the selected active model can be used. Other model IDs return HTTP 409. An offline compute node returns HTTP 503. Streaming uses text/event-stream and ends with data: [DONE].
+- `model` — идентификатор активной модели либо псевдоним `active` или `default`.
+- `messages` — массив сообщений OpenAI Chat Completions.
+- `stream` — включает потоковую передачу ответа.
+- `temperature`, `top_p`, `top_k`, `max_tokens`, `max_completion_tokens`, `seed`, `stop` — параметры генерации.
+- `tools` — определения инструментов в формате OpenAI. Вызовы инструментов Ollama преобразуются в поле OpenAI `tool_calls`.
+- `response_format` — адаптер форматов `json_object` и `json_schema`.
+- `keep_alive` — переопределение времени удержания модели в памяти Ollama.
+
+Использовать можно только выбранную активную модель. Запрос к другой модели возвращает HTTP 409. Если вычислительный узел выключен или Ollama недоступна, Gateway возвращает HTTP 503. Потоковый ответ передаётся с типом `text/event-stream` и завершается строкой `data: [DONE]`.
 
 ### POST /v1/completions
 
-Legacy prompt adapter. The prompt is sent as a user message to /api/chat. For new clients, prefer chat/completions.
+Упрощённый адаптер устаревшего Prompt Completion API. Значение `prompt` передаётся в Ollama как пользовательское сообщение через `/api/chat`. Для новых интеграций используйте `/v1/chat/completions`.
 
-## Administrative API
+## Административный API
 
-| Method | Path | Purpose |
+Административные маршруты защищены браузерной сессией, если в таблице не указано иное.
+
+| Метод | Путь | Назначение |
 |---|---|---|
-| POST | /api/auth/login | Create browser session |
-| POST | /api/auth/logout | Revoke browser session |
-| POST | /api/auth/password | Change administrator password |
-| GET | /api/auth/me | Current user |
-| GET | /api/system/status | Compute node status |
-| GET | /api/system/hardware | Hardware telemetry |
-| POST | /api/system/wake | Send Wake-on-LAN and wait for Agent reconnect |
-| GET | /api/models | Ollama inventory and loaded models |
-| POST | /api/models/activate | Activate one installed model |
-| POST | /api/models/deactivate | Unload models and clear active selection |
-| DELETE | /api/models/{model} | Delete an inactive model |
-| GET/PUT | /api/models/{model}/config | Read/update request defaults |
-| POST | /api/models/import/huggingface/files | Discover GGUF files in a Hugging Face repository |
-| POST | /api/models/import/url | Queue a direct URL import |
-| POST | /api/models/import/local | Queue an import from an Agent-allowed path |
-| POST | /api/models/import/upload | Upload GGUF from browser, then Agent pulls it |
-| GET | /api/models/import/jobs/{id} | Read import status and progress |
-| DELETE | /api/models/import/jobs/{id} | Cancel an active import |
-| GET | /api/node/files | Browse Agent-approved directories |
-| GET/POST/DELETE | /api/tokens | List/create/revoke API tokens |
-| PUT | /api/tokens/{id}/status | Temporarily enable/disable an API token |
-| GET/PUT | /api/settings | Read/update generation defaults and Ollama keep-alive |
-| GET | /api/logs | Recent administrative log entries |
-| GET | /api/conversations | Conversation list |
-| GET | /api/conversations/{id}/messages | Conversation history |
-| POST | /api/playground/chat | Session-authenticated streaming chat |
+| POST | `/api/auth/login` | Создать браузерную сессию |
+| POST | `/api/auth/logout` | Завершить браузерную сессию |
+| POST | `/api/auth/password` | Изменить пароль администратора |
+| GET | `/api/auth/me` | Получить сведения о текущем пользователе |
+| GET | `/api/system/status` | Получить состояние вычислительного узла |
+| GET | `/api/system/hardware` | Получить аппаратную телеметрию |
+| POST | `/api/system/wake` | Отправить Wake-on-LAN и дождаться повторного подключения Agent |
+| GET | `/api/models` | Получить список моделей Ollama и список загруженных моделей |
+| POST | `/api/models/activate` | Активировать установленную модель |
+| POST | `/api/models/deactivate` | Выгрузить модели и сбросить активный выбор |
+| DELETE | `/api/models/{model}` | Удалить неактивную модель |
+| GET/PUT | `/api/models/{model}/config` | Прочитать или изменить параметры модели |
+| POST | `/api/models/import/huggingface/files` | Найти GGUF-файлы в репозитории Hugging Face |
+| POST | `/api/models/import/url` | Создать фоновое задание импорта по прямой ссылке |
+| POST | `/api/models/import/local` | Создать задание импорта локального файла из разрешённого каталога Agent |
+| POST | `/api/models/import/upload` | Загрузить GGUF через браузер и передать его Agent |
+| GET | `/api/models/import/jobs/{id}` | Получить состояние и прогресс задания импорта |
+| DELETE | `/api/models/import/jobs/{id}` | Отменить выполняющееся задание импорта |
+| GET | `/api/node/files` | Просмотреть каталоги, разрешённые для Agent |
+| GET/POST | `/api/tokens` | Получить список или создать API-токен |
+| PUT | `/api/tokens/{id}/status` | Временно включить или отключить API-токен |
+| DELETE | `/api/tokens/{id}` | Отозвать API-токен |
+| GET/PUT | `/api/settings` | Прочитать или изменить общие параметры генерации и keep-alive Ollama |
+| GET | `/api/logs` | Получить последние записи административного журнала |
+| GET | `/api/conversations` | Получить список диалогов |
+| GET | `/api/conversations/{id}/messages` | Получить историю сообщений диалога |
+| DELETE | `/api/conversations/{id}` | Удалить диалог |
+| POST | `/api/playground/chat` | Выполнить потоковый запрос Playground с браузерной сессией |
 
-## Error behavior
+Маршруты импорта URL, локального файла и браузерной загрузки возвращают HTTP 202 и идентификатор фонового задания. Состояние такого задания можно получать через `GET /api/models/import/jobs/{id}`.
 
-- 401: missing/invalid browser session or API token.
-- 403: invalid browser Origin or an unauthorized Agent.
-- 409: model selection conflict, token status conflict, or inactive model.
-- 413: browser upload exceeds configured size.
-- 415: unsupported file type.
-- 422: invalid request/settings.
-- 429: too many failed login attempts.
-- 503: compute node offline or unavailable.
-- 502: upstream Agent/Ollama command failed.
+Внутренний маршрут `GET /internal/transfers/{transfer_id}` не предназначен для браузерных клиентов: он требует Bearer-секрет Agent и используется Agent для получения временного файла, загруженного через браузер.
+
+При создании API-токена поле `expires_at` необязательно и передаётся как временная метка ISO 8601. Полное значение нового токена возвращается только при создании.
+
+## Коды ошибок
+
+- 400 — некорректный запрос или попытка изменить неподдерживаемую настройку.
+- 401 — отсутствует или недействительна браузерная сессия либо API-токен; токен может быть просрочен.
+- 403 — запрос отклонён из-за недопустимого значения заголовка браузерного `Origin`.
+- 404 — модель, токен, задание импорта или диалог не найдены.
+- 409 — конфликт состояния, например попытка удалить активную модель или запросить неактивную модель через Gateway.
+- 413 — размер браузерной загрузки превышает настроенный предел.
+- 415 — загружен файл неподдерживаемого типа; для импорта поддерживаются файлы `.gguf`.
+- 422 — ошибка проверки входных данных или параметров.
+- 429 — превышено допустимое число неудачных попыток входа.
+- 502 — команда Agent/Ollama завершилась ошибкой.
+- 503 — вычислительный узел выключен либо Ollama недоступна.
+
+При отказе аутентификации или проверке идентификатора Agent WebSocket-соединение закрывается с кодами 4401 или 4403 соответственно; это коды закрытия WebSocket, а не HTTP-коды ответа.

@@ -1,58 +1,58 @@
-# Testing strategy
+# Стратегия тестирования
 
-## Automated verification
+## Автоматические проверки
 
-GitHub Actions runs three independent jobs on every push to \`main\` and on pull requests.
+GitHub Actions запускает три независимые задачи при каждом push в `main`, при создании или обновлении pull request в `main`, а также по ручному запуску workflow.
 
 ### Backend
 
-- Python 3.12 bytecode compilation and pytest.
-- Administrator login, password changes, Origin validation and per-client login throttling behind Nginx.
-- Session protection and API-token creation, disablement and revocation.
-- Offline compute-node behavior and expected API Gateway errors.
-- Model configuration validation and persistence while the compute PC is offline.
-- Import-job lifecycle and recovery after a Backend restart.
-- Browser GGUF upload, temporary transfer and SHA-256 metadata.
-- OpenAI-compatible streaming and non-streaming chat responses, including function tool calls.
+- Компиляция Python-кода для Python 3.12 и запуск pytest.
+- Проверка входа администратора, смены пароля, проверки `Origin` и ограничения числа попыток входа с учётом IP-адреса клиента, переданного доверенным Nginx через `X-Real-IP`.
+- Проверка защиты сессий, создания API-токенов, установки срока действия, временного отключения и отзыва.
+- Проверка поведения при отключённом вычислительном узле и ожидаемых ошибок API Gateway.
+- Проверка валидации конфигурации моделей и сохранения параметров, когда вычислительный ПК выключен.
+- Проверка жизненного цикла задания импорта и пометки незавершённых заданий как неуспешных после перезапуска Backend.
+- Проверка загрузки GGUF через браузер, временной передачи файла и контрольной суммы SHA-256.
+- Проверка потоковых и обычных ответов чата OpenAI-совместимого API, включая вызовы функций/инструментов.
 
 ### Windows Agent
 
-- Python bytecode compilation and pytest.
-- Public URL validation and rejection of local/private network targets.
-- Filesystem root restrictions and rejection of paths outside configured import directories.
-- GGUF header checks and Modelfile parameter validation.
-- Ollama model activation, non-streaming load/unload requests and long-running HTTP timeout configuration.
-- Streaming responses without a short read timeout.
+- Компиляция Python-кода и запуск pytest.
+- Проверка публичных URL и отклонения адресов локальных и частных сетей.
+- Проверка ограничений файловых корней и отклонения путей за пределами разрешённых каталогов импорта.
+- Проверка сигнатуры GGUF и валидации параметров Modelfile.
+- Проверка активации модели Ollama, непотоковых запросов загрузки/выгрузки и конфигурации длительных HTTP-тайм-аутов.
+- Проверка потоковых ответов без короткого тайм-аута чтения.
 
 ### Frontend
 
-- Vitest unit tests for formatting helpers.
-- Playwright E2E test in Chromium: administrator login, Dashboard and Models navigation while the compute PC is offline, API-token creation and expiry selection.
-- TypeScript checking and production Vite build.
+- Модульные тесты Vitest для функций форматирования.
+- Playwright E2E в Chromium: вход администратора, переходы по Dashboard и библиотеке моделей при выключенном вычислительном ПК, создание API-токена и выбор срока действия 30 дней.
+- Проверка TypeScript и production-сборка Vite.
 
-A green CI run verifies the automated checks above. It does not prove that the Windows Ollama process, GPU drivers, external DNS/TLS or LAN routing work on the deployment machines.
+Успешный CI подтверждает прохождение перечисленных автоматических проверок. Он не доказывает, что процесс Ollama в Windows, драйверы GPU, внешний DNS/TLS или маршрутизация локальной сети работают на целевых машинах.
 
-## Manual hardware and network integration tests
+## Ручные интеграционные проверки оборудования и сети
 
-These checks require the actual Windows PC, installed Ollama, the Ubuntu server and the local network:
+Для этих проверок необходимы настоящий Windows-ПК, установленная Ollama, сервер Ubuntu и локальная сеть:
 
-1. Verify the Agent connects outbound over WSS and Ollama is reachable from the Agent at \`127.0.0.1:11434\`.
-2. Compare the model inventory in LLM Control with the output of \`ollama list\`.
-3. Activate model A, verify it appears in \`/api/ps\`, then activate model B and confirm model A is unloaded.
-4. Send streaming and non-streaming chat completions with an API token.
-5. Test OpenCode using the configured \`/v1\` base URL, API token and function/tool calls.
-6. Power off the Windows PC. Confirm the Dashboard remains reachable, reports \`OFFLINE\` and the Gateway responds with HTTP 503.
-7. Send Wake-on-LAN. Confirm that the PC powers on and the Agent reconnects after its scheduled task starts.
-8. Import a small public GGUF from Hugging Face and from a direct HTTPS URL.
-9. Import a GGUF from a directory allowed by \`LLM_AGENT_ALLOWED_ROOTS\`.
-10. Upload a GGUF through the browser and verify that the temporary server-side file is removed after the Agent transfer completes.
-11. Try localhost/private-address URLs and filesystem traversal attempts; they must be rejected.
-12. Confirm that ports 8000, 8085 and Ollama's 11434 are not reachable from the public Internet.
+1. Убедитесь, что Agent устанавливает исходящее WSS-соединение, а Ollama доступна Agent по адресу `127.0.0.1:11434`.
+2. Сравните список моделей в LLM Control с результатом команды `ollama list`.
+3. Активируйте модель A и проверьте её наличие в `/api/ps`; затем активируйте модель B и убедитесь, что модель A выгружена.
+4. Отправьте потоковый и непотоковый запросы Chat Completions с API-токеном.
+5. Проверьте OpenCode с настроенными адресом `/v1`, API-токеном и вызовами функций/инструментов.
+6. Выключите Windows-ПК. Убедитесь, что Dashboard остаётся доступен, показывает состояние `OFFLINE`, а Gateway возвращает HTTP 503.
+7. Отправьте Wake-on-LAN. Убедитесь, что ПК включается, а Agent подключается повторно после запуска задачи Планировщика Windows.
+8. Импортируйте небольшой публичный GGUF с Hugging Face и по прямой HTTPS-ссылке.
+9. Импортируйте GGUF из каталога, разрешённого в `LLM_AGENT_ALLOWED_ROOTS`.
+10. Загрузите GGUF через браузер и убедитесь, что временный файл на сервере удаляется после завершения передачи Agent.
+11. Проверьте, что URL с localhost/частными адресами и попытки выхода за пределы разрешённых файловых каталогов отклоняются.
+12. Убедитесь, что порты 8000, 8085 и 11434 Ollama недоступны из публичного Интернета.
 
-## Operational caveats
+## Эксплуатационные ограничения
 
-The default Windows Scheduled Task starts the Agent at user logon. Wake-on-LAN can start the PC, but the control panel may continue to report \`OFFLINE\` until the Windows user signs in and the Agent task starts. Unattended operation requires a separately configured startup mechanism for both the Agent and Ollama. See [windows-agent.md](windows-agent.md).
+По умолчанию задача Планировщика Windows запускает Agent при входе пользователя в систему. Wake-on-LAN может включить ПК, но панель продолжит показывать `OFFLINE`, пока пользователь не войдёт в Windows и задача Agent не запустится. Для автономной работы без интерактивного входа требуется отдельно настроить механизм запуска и Agent, и Ollama. Подробности приведены в [windows-agent.md](windows-agent.md).
 
-## Test evidence
+## Подтверждение результатов тестирования
 
-The GitHub Actions workflow is the automated verification source. GPU telemetry, real GGUF downloads, Ollama model loading, external TLS routing, Wake-on-LAN and OpenCode behavior on the target network must be checked manually. Passing unit or browser tests does not replace those infrastructure checks.
+Источником результатов автоматических проверок является workflow GitHub Actions. Работу GPU-телеметрии, реальные загрузки GGUF, загрузку моделей в Ollama, внешний TLS-маршрут, Wake-on-LAN и взаимодействие OpenCode в целевой сети необходимо проверять вручную. Успешное прохождение модульных или браузерных тестов не заменяет эти инфраструктурные проверки.

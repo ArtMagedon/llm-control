@@ -1,37 +1,37 @@
-# Security model
+# Модель безопасности
 
-## Network boundaries
+## Сетевые границы
 
-- Public TCP 443 terminates at Nginx.
-- Backend and Frontend host ports bind to loopback only.
-- Ollama binds to 127.0.0.1:11434 on Windows.
-- Windows Agent makes an outbound WSS connection; no inbound Windows firewall rule is required.
-- The Agent-to-server transfer endpoint requires the Agent bearer secret.
-- The Linux Backend uses host networking only to send Wake-on-LAN broadcasts and binds Uvicorn to 127.0.0.1.
+- Публичные подключения по TCP 443 завершаются на Nginx.
+- Порты Backend и Frontend на хосте привязаны к loopback-интерфейсу.
+- Ollama на Windows слушает `127.0.0.1:11434`.
+- Windows Agent устанавливает исходящее WSS-соединение; входящее правило Windows Firewall для подключения Agent не требуется.
+- Внутренний маршрут передачи файлов от сервера к Agent требует Bearer-секрет Agent.
+- Backend Linux использует сетевой режим хоста для отправки широковещательных Wake-on-LAN-пакетов, но Uvicorn привязывается только к `127.0.0.1`.
 
-## Authentication
+## Аутентификация
 
-- Administrator password is stored as an Argon2id hash.
-- Browser session IDs are random; only SHA-256 digests are stored.
-- Session cookies are HttpOnly, SameSite=Strict and Secure in production.
-- Browser state-changing requests validate Origin when provided.
-- API tokens are random, shown once and stored as SHA-256 digests; revocation and expiry are checked per request.
-- Agent authentication is separate from browser sessions and client API tokens.
+- Пароль администратора хранится в виде хеша Argon2id.
+- Идентификаторы браузерных сессий генерируются криптографически стойким генератором; в базе сохраняются только их SHA-256-хеши.
+- Cookie сессии имеет атрибуты `HttpOnly` и `SameSite=Strict`; в production также используется `Secure`.
+- Административные запросы проверяют заголовок `Origin`, если он передан.
+- API-токены случайно генерируются, полностью показываются только один раз и хранятся в виде SHA-256-хешей. При каждом запросе проверяются отзыв, временное отключение и срок действия токена.
+- Аутентификация Agent отделена от браузерных сессий и пользовательских API-токенов.
 
-## Import security
+## Безопасность импорта
 
-- Only HTTP/HTTPS URLs are accepted.
-- localhost, private, loopback, link-local, reserved and other non-global IP addresses are rejected after DNS resolution.
-- Redirect locations are checked again. Authorization headers are stripped after redirects.
-- GGUF uploads are size-limited, staged temporarily, and checked for the GGUF magic header on the compute PC.
-- Local file browsing and local imports are confined to configured Agent roots.
-- Model names are restricted to a safe character set.
-- No arbitrary command execution, arbitrary Modelfile template execution or user-controlled filesystem destination is exposed.
+- При импорте по ссылке принимаются только абсолютные URL со схемой HTTP или HTTPS.
+- После DNS-разрешения отклоняются localhost, частные, loopback, link-local, зарезервированные и другие непубличные IP-адреса.
+- Адреса перенаправления проверяются повторно. Заголовок авторизации удаляется после перенаправления.
+- Загружаемые GGUF-файлы ограничены по размеру, временно сохраняются на сервере и проверяются на сигнатуру GGUF на вычислительном ПК.
+- Просмотр локальных файлов и локальный импорт ограничены каталогами, заданными в конфигурации Agent.
+- Имена моделей ограничены безопасным набором символов.
+- Произвольное выполнение команд, выполнение пользовательских шаблонов Modelfile и выбор произвольного пути назначения в файловой системе не предоставляются.
 
-## Deployment requirements
+## Требования к развёртыванию
 
-- Never commit deploy/.env or agent/.env.
-- Generate separate high-entropy ADMIN_PASSWORD and AGENT_TOKEN values.
-- Keep host firewall rules limited to required public ports.
-- Do not publish Ollama, the Backend, or Frontend container ports publicly.
-- Back up SQLite and secret material using a protected storage location.
+- Не добавляйте `deploy/.env` и `agent/.env` в Git.
+- Сгенерируйте отдельные криптографически стойкие значения `ADMIN_PASSWORD` и `AGENT_TOKEN`.
+- Ограничьте правила межсетевого экрана необходимыми публичными портами.
+- Не публикуйте порты Ollama, Backend или контейнера Frontend напрямую в Интернет.
+- Создавайте резервные копии SQLite и секретов в защищённом хранилище.

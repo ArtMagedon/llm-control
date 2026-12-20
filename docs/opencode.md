@@ -1,14 +1,14 @@
-# Connect OpenCode
+# Подключение OpenCode
 
-The Gateway implements OpenAI Chat Completions at:
+Gateway реализует OpenAI Chat Completions API по адресу:
 
     https://llm.mikosmart.opik.net/v1
 
-Create an API token in LLM Control > API tokens. The full value is shown once.
+Создайте API-токен в LLM Control → **API Tokens**. Полное значение токена отображается только один раз.
 
-## Current OpenCode configuration format
+## Актуальный формат конфигурации OpenCode
 
-The current OpenCode provider configuration uses the top-level providers map and the built-in OpenAI-compatible runtime. Add this to opencode.json or opencode.jsonc:
+В текущем формате OpenCode используется карта провайдеров верхнего уровня `providers` и встроенный runtime для OpenAI-совместимых API. Добавьте следующую конфигурацию в `opencode.json` или `opencode.jsonc`:
 
     {
       "$schema": "https://opencode.ai/config.json",
@@ -20,7 +20,7 @@ The current OpenCode provider configuration uses the top-level providers map and
           "settings": {
             "baseURL": "https://llm.mikosmart.opik.net/v1",
             "headerTimeout": 60000,
-            "chunkTimeout": 900000
+            "chunkTimeout": 1800000
           },
           "discovery": {
             "format": "openai"
@@ -29,9 +29,9 @@ The current OpenCode provider configuration uses the top-level providers map and
       }
     }
 
-Set LLM_CONTROL_API_KEY in the environment of the OpenCode process to the token created in the web interface.
+Перед запуском OpenCode задайте переменную окружения `LLM_CONTROL_API_KEY` со значением токена, созданного в веб-интерфейсе.
 
-Linux/macOS shell:
+Linux/macOS:
 
     export LLM_CONTROL_API_KEY='sk-your-token'
     opencode
@@ -41,20 +41,24 @@ Windows PowerShell:
     $env:LLM_CONTROL_API_KEY = "sk-your-token"
     opencode
 
-For a desktop application, make sure the environment variable is available to the process before launching it. Alternatively, use the custom provider connection flow in OpenCode and enter the token there.
+Для настольного приложения переменная окружения должна быть доступна процессу до его запуска. В качестве альтернативы используйте встроенное подключение пользовательского провайдера в OpenCode и укажите там токен.
 
-The Gateway returns only the currently active model from GET /v1/models. In OpenCode, choose the discovered model under the provider prefix, for example:
+Время `headerTimeout` и `chunkTimeout` задаётся в миллисекундах. Значение `chunkTimeout` в примере — 30 минут; оно согласовано с максимальным временем длительной операции Backend и тайм-аутами Nginx. Если запросы прерываются из-за ожидания фрагментов ответа, проверьте настройки тайм-аутов OpenCode и серверной стороны.
 
-    miko-llm/<model-id-returned-by-v1-models>
+Gateway возвращает в `GET /v1/models` только активную модель. В OpenCode выберите обнаруженную модель с префиксом провайдера, например:
 
-The model ID must match the Ollama tag exactly. Switching the active model in LLM Control changes the result of /v1/models; OpenCode refreshes custom-provider discovery periodically. Restart OpenCode or refresh its model list if it continues to display the previous model.
+    miko-llm/<model-id-from-v1-models>
 
-## Verify the connection
+Идентификатор модели должен точно совпадать с тегом Ollama. При переключении активной модели в LLM Control меняется результат `/v1/models`; OpenCode периодически обновляет список моделей пользовательского провайдера. Перезапустите OpenCode или обновите список моделей, если приложение продолжает показывать предыдущую модель.
+
+## Проверка подключения
+
+Получите список доступных моделей:
 
     curl https://llm.mikosmart.opik.net/v1/models \
       -H "Authorization: Bearer $LLM_CONTROL_API_KEY"
 
-Then test a chat request:
+Затем отправьте тестовый запрос чата:
 
     curl https://llm.mikosmart.opik.net/v1/chat/completions \
       -H "Authorization: Bearer $LLM_CONTROL_API_KEY" \
@@ -65,12 +69,12 @@ Then test a chat request:
         "stream": true
       }'
 
-The response should be an SSE stream ending with data: [DONE].
+В ответ должен прийти поток SSE, завершающийся строкой `data: [DONE]`. В Windows PowerShell используйте `curl.exe`, чтобы не вызвать одноимённый псевдоним PowerShell.
 
-## Notes
+## Примечания
 
-- Use the Gateway's /v1 base URL, not the domain root.
-- Never put an API token into a repository or a shared config file.
-- The Gateway accepts only the active model. A different model ID returns HTTP 409.
-- A powered-off compute PC causes HTTP 503; the web interface remains available.
-- Tool calls use OpenAI tools and tool_calls fields. The Agent passes them to Ollama's /api/chat endpoint.
+- В качестве базового адреса указывайте путь Gateway `/v1`, а не корень домена.
+- Не помещайте API-токен в репозиторий или общий файл конфигурации.
+- Gateway принимает запросы только к активной модели. Запрос к другой модели возвращает HTTP 409.
+- Если вычислительный ПК выключен, API возвращает HTTP 503, но веб-интерфейс остаётся доступным.
+- Вызовы инструментов передаются в Ollama через `/api/chat` с использованием формата OpenAI `tools` и `tool_calls`. Для работы этой функции выбранная модель должна поддерживать вызов инструментов.

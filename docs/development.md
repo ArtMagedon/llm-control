@@ -1,30 +1,42 @@
-# Development
+# Разработка
 
-## Requirements
+Эта инструкция описывает запуск компонентов в локальной среде разработки. Инструкции по развёртыванию серверной версии на MikoServer находятся в [deploy/README.md](../deploy/README.md).
 
-- Python 3.12
-- Node.js 22 and npm
-- Docker Engine + Compose plugin for deployment
-- Ollama running locally for hardware integration tests
+## Требования
+
+- Python 3.12.
+- Node.js 22 и npm.
+- Docker Engine и плагин Docker Compose — для серверного развёртывания.
+- Запущенная локально Ollama — для интеграционных проверок с реальным оборудованием.
 
 ## Backend
+
+Из корня репозитория перейдите в каталог Backend:
 
     cd apps/backend
     python -m venv .venv
     source .venv/bin/activate
     pip install -r requirements-dev.txt
+
+Задайте переменные окружения для локальной разработки:
+
     export ADMIN_PASSWORD='a-long-local-test-password'
     export AGENT_TOKEN='a-local-agent-secret-with-at-least-32-chars'
     export DATABASE_PATH='./llm-control-dev.db'
     export UPLOADS_PATH='./uploads'
     export COOKIE_SECURE=false
     export PUBLIC_BASE_URL=http://localhost:5173
+
+Запустите сервер разработки:
+
     uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-Run tests:
+Запуск тестов Backend из корня репозитория:
 
     cd apps/backend
     pytest -q
+
+Команды активации виртуального окружения выше приведены для Linux/macOS. В Windows PowerShell используйте соответствующий скрипт активации из каталога `.venv\Scripts`.
 
 ## Frontend
 
@@ -32,25 +44,27 @@ Run tests:
     npm install
     npm run dev
 
-Vite proxies API and Agent paths to localhost:8000. Login uses the Backend bootstrap administrator. The Backend's PUBLIC_BASE_URL must match the browser origin in development, normally http://localhost:5173.
+Vite проксирует запросы API и Agent к `localhost:8000`. Для входа используется администратор, создаваемый при первой инициализации Backend. Значение `PUBLIC_BASE_URL` Backend должно совпадать с origin браузера в среде разработки; обычно это `http://localhost:5173`.
+
+Запуск проверок и production-сборки:
 
     npm test
     npm run build
 
 ## Windows Agent
 
-See docs/windows-agent.md. At minimum configure LLM_CONTROL_URL, LLM_AGENT_TOKEN, OLLAMA_URL and LLM_AGENT_ALLOWED_ROOTS before running main.py.
+Инструкции по установке приведены в [docs/windows-agent.md](windows-agent.md). Перед запуском `main.py` как минимум настройте `LLM_CONTROL_URL`, `LLM_AGENT_TOKEN`, `OLLAMA_URL` и `LLM_AGENT_ALLOWED_ROOTS`.
 
-## Integration workflow
+## Последовательность интеграционной проверки
 
-1. Start Ollama on the Windows PC with its API bound to localhost.
-2. Start the Backend with a long random AGENT_TOKEN.
-3. Start the Agent with the same token.
-4. Sign in to the UI, synchronize models and activate one.
-5. Create a client API token.
-6. Verify GET /v1/models, then a streaming POST /v1/chat/completions.
-7. Test disconnecting the Agent while leaving the UI and Backend online.
+1. Запустите Ollama на Windows-ПК, оставив её API доступным только на localhost.
+2. Запустите Backend с длинным случайным значением `AGENT_TOKEN`.
+3. Запустите Agent с тем же значением токена.
+4. Войдите в веб-интерфейс, синхронизируйте список моделей и активируйте одну из них.
+5. Создайте пользовательский API-токен.
+6. Проверьте `GET /v1/models`, затем отправьте потоковый запрос `POST /v1/chat/completions`.
+7. Отключите Agent, оставив веб-интерфейс и Backend работающими.
 
-## Code quality
+## Качество кода
 
-The GitHub Actions workflow compiles and tests the Backend and Agent, runs frontend unit tests, and performs a production frontend build. Hardware-dependent scenarios need a real Windows Ollama host and are not simulated by CI.
+GitHub Actions компилирует и тестирует Backend и Agent, запускает модульные тесты Frontend, выполняет Playwright E2E-проверки и собирает production-версию Frontend. Сценарии, зависящие от реального оборудования, требуют Windows-хоста с Ollama и не имитируются в CI.

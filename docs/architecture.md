@@ -1,72 +1,81 @@
-# Architecture
+# Архитектура
 
-## 1. Scope
+## 1. Назначение и границы системы
 
-LLM Control separates the always-on Control Plane from the intermittently available Compute Plane.
+LLM Control разделяет постоянно доступную управляющую часть (Control Plane) и вычислительную часть (Compute Plane), которая может быть временно выключена.
 
-The Control Plane is deployed on MikoServer. It authenticates administrators and API clients, stores settings and conversations, serves the UI, and converts OpenAI-compatible requests to Ollama chat requests.
+Control Plane развёрнут на MikoServer. Он аутентифицирует администраторов и API-клиентов, хранит настройки и диалоги, отдаёт веб-интерфейс и преобразует запросы OpenAI-совместимого API в запросы чата Ollama.
 
-The Compute Plane is the Windows PC. Its Agent makes an outbound WSS connection to the Control Plane, so no inbound port or port-forward is required on the PC. Ollama remains bound to 127.0.0.1:11434.
+Compute Plane — Windows-ПК. Установленный на нём Agent самостоятельно устанавливает исходящее WSS-соединение с Control Plane. Поэтому на Windows-ПК не требуется открывать входящий порт или настраивать перенаправление портов на маршрутизаторе. Ollama должна слушать только `127.0.0.1:11434`.
 
-## 2. Logical topology
+## 2. Логическая схема
 
-Internet clients
-  -> Nginx on MikoServer (HTTPS)
-     -> Frontend container for /
-     -> Backend container for /api, /v1, /agent/ws and /internal/transfers
-        <- outbound authenticated WebSocket from Windows Agent
-           -> Ollama on 127.0.0.1:11434
-           -> local GGUF staging and approved import directories
+    Клиенты из Интернета
+      -> Nginx на MikoServer (HTTPS)
+         -> контейнер Frontend для /
+         -> контейнер Backend для /api, /v1, /agent/ws и /internal/transfers
+            <- исходящее аутентифицированное WebSocket-соединение от Windows Agent
+               -> Ollama на 127.0.0.1:11434
+               -> локальный каталог временных GGUF-файлов и разрешённые каталоги импорта
 
-The Backend uses host networking in the Linux deployment so Wake-on-LAN broadcast packets leave through the server's LAN interface. Uvicorn binds to 127.0.0.1:8000; Nginx is the public entry point. The Frontend container publishes only 127.0.0.1:8085.
+В Linux-развёртывании Backend использует сетевой режим хоста, чтобы широковещательные пакеты Wake-on-LAN отправлялись через сетевой интерфейс сервера. Uvicorn привязывается к `127.0.0.1:8000`; внешней точкой входа остаётся Nginx. Контейнер Frontend публикует порт только на `127.0.0.1:8085`.
 
-## 3. Agent command protocol
+## 3. Протокол команд Agent
 
-A single Agent connection is authenticated with a dedicated shared secret. The Agent sends hello and heartbeat messages containing node identity, Ollama availability, installed/loaded model inventory and hardware metrics.
+Соединение Agent аутентифицируется отдельным общим секретом. После подключения Agent отправляет сообщения `hello` и `heartbeat` с идентификатором узла, доступностью Ollama, списками установленных и загруженных моделей и аппаратной телеметрией.
 
-The Backend sends commands with a unique request_id:
-- command: command name and JSON payload
-- result: final success/error response
-- stream_chunk: progress or Ollama generation fragment
-- stream_end: end of a streaming operation
+Backend отправляет команды с уникальным `request_id`:
 
-Commands are multiplexed by request_id. Disconnects fail pending operations instead of leaving callers waiting until a long timeout. Only one model generation is allowed at a time; model activation takes the same generation lock.
+- `command` — имя команды и JSON-полезная нагрузка;
+- `result` — итоговый ответ об успехе или ошибке;
+- `stream_chunk` — фрагмент прогресса или генерации Ollama;
+- `stream_end` — завершение потоковой операции.
 
-## 4. Model state
+Команды и ответы сопоставляются по `request_id`. При разрыве соединения ожидающие операции завершаются ошибкой, а не остаются ждать до истечения длительного тайм-аута. Одновременно выполняется только одна генерация; активация модели использует ту же блокировку генерации.
 
-The Control Plane stores last-known inventory and selected active_model. The Agent is the source of truth for actual installed and loaded models. When the Agent reconnects, its snapshot is synchronized. Cached inventory is marked stale while the node is offline.
+## 4. Состояние моделей
 
-active_model is the model selected for new requests. Ollama's /api/ps inventory represents models actually resident in memory. Selecting a model unloads the other resident model and preloads the selected one.
+Control Plane хранит последний известный список моделей и выбранное значение `active_model`. Источником фактического состояния установленных и загруженных моделей является Agent. При повторном подключении Agent его снимок синхронизируется с Backend. Когда вычислительный узел выключен, сохранённый список помечается как устаревший.
 
-## 5. Generation path
+`active_model` — модель, выбранная для новых запросов. Список `/api/ps` Ollama отражает модели, реально находящиеся в памяти. При активации модели остальные загруженные модели выгружаются, после чего выбранная модель загружается.
 
-OpenCode -> HTTPS /v1/chat/completions -> API token validation -> active-model validation -> serialized Agent command -> Ollama /api/chat -> Agent WebSocket stream -> OpenAI SSE stream -> OpenCode.
+## 5. Путь запроса генерации
 
-The Backend converts Ollama message chunks and tool_calls to OpenAI chat completion chunks. Nginx buffering is disabled on /v1 so tokens are forwarded as they arrive.
+    OpenCode
+      -> HTTPS /v1/chat/completions
+      -> проверка API-токена
+      -> проверка активной модели
+      -> сериализованная команда Agent
+      -> Ollama /api/chat
+      -> поток через WebSocket Agent
+      -> поток OpenAI SSE
+      -> OpenCode
 
-## 6. Import path
+Backend преобразует фрагменты сообщений Ollama и вызовы инструментов `tool_calls` в фрагменты OpenAI Chat Completions. Для маршрута `/v1` в Nginx отключена буферизация, поэтому фрагменты передаются клиенту по мере поступления.
 
-Hugging Face repository discovery is performed by the Agent. The user selects a specific GGUF file; the Agent downloads it directly from the public source, validates the GGUF magic header and SHA-256 digest, then creates the Ollama model with a generated Modelfile.
+## 6. Импорт моделей
 
-A direct URL is downloaded by the Agent after HTTP/HTTPS, DNS and public-IP validation. Redirect targets are validated independently; authorization headers are removed after the first redirect.
+Поиск GGUF-файлов в репозитории Hugging Face выполняет Agent. Пользователь выбирает конкретный файл GGUF, после чего Agent загружает его напрямую из источника, проверяет сигнатуру GGUF, вычисляет контрольную сумму SHA-256 и создаёт модель Ollama с помощью сгенерированного Modelfile.
 
-For browser uploads the Backend stores a temporary file and gives the Agent a short-lived, authenticated one-time transfer URL. The Agent pulls the file over HTTPS. The temporary server-side file is removed after the operation finishes.
+Файл по прямой ссылке загружается Agent после проверки схемы HTTP/HTTPS, DNS-разрешения и публичного IP-адреса. Адрес каждого перенаправления проверяется отдельно; после перенаправления заголовок авторизации удаляется.
 
-The local-PC file browser exposes only Agent-configured import roots. It does not expose arbitrary filesystem paths.
+При загрузке из браузера Backend временно сохраняет файл и выдаёт Agent URL передачи со случайным идентификатором; для скачивания требуется Bearer-секрет Agent. Запись о передаче хранится в памяти Backend на время задания и удаляется после его завершения или отмены. Agent самостоятельно скачивает файл по HTTPS. Сам маршрут не ограничивает число скачиваний до завершения задания.
 
-## 7. Availability
+Браузер файлов на локальном ПК показывает только каталоги, явно разрешённые в конфигурации Agent. Произвольные пути файловой системы через интерфейс не открываются.
 
-The Agent sends heartbeat data every 10 seconds by default. The Backend marks the node offline after 30 seconds without a heartbeat. These values are configurable.
+## 7. Доступность
 
-The UI remains available in OFFLINE state. Configuration, login and token management are server-side. Generation and operations requiring the physical model store return an unavailable error.
+По умолчанию Agent отправляет heartbeat каждые 10 секунд. Backend помечает узел как отключённый, если не получает heartbeat в течение 30 секунд. Эти значения настраиваются.
 
-Wake-on-LAN sends a magic packet from the MikoServer host network. Successful packet transmission does not prove that Windows has booted; the UI waits for the Agent to reconnect. The Agent startup mechanism runs at user logon by default, so a no-login/headless boot requires a separately configured startup task/service and an Ollama process available before login.
+Веб-интерфейс остаётся доступным в состоянии `OFFLINE`. Настройки, вход и управление API-токенами выполняются на сервере. Генерация и операции, требующие доступа к локальному хранилищу моделей, возвращают ошибку недоступности вычислительного узла.
 
-## 8. Current limitations
+Wake-on-LAN отправляет magic packet из сетевого пространства хоста MikoServer. Успешная отправка пакета не подтверждает, что Windows уже загрузилась: интерфейс ожидает повторного подключения Agent. По умолчанию задача запуска Agent срабатывает при входе пользователя в Windows. Для работы без интерактивного входа необходимо отдельно настроить механизм запуска и обеспечить доступность процесса Ollama до входа пользователя.
 
-- One compute node and one active model.
-- Concurrent generation is serialized.
-- Text chat only; no image, audio or video.
-- No arbitrary command execution on the Windows host.
-- Model-specific parameters are stored server-side and passed as Ollama request options; they do not rewrite the original model weights.
-- Long-running model imports currently run as Agent commands; the UI displays an import-in-progress state but does not yet expose a durable resumable job queue.
+## 8. Текущие ограничения
+
+- Поддерживается один вычислительный узел и одна активная модель.
+- Параллельная генерация сериализована.
+- Поддерживается только текстовый чат; изображения, аудио и видео не обрабатываются.
+- Произвольное выполнение команд на Windows-хосте не предоставляется.
+- Параметры, заданные для конкретной модели, хранятся на сервере и передаются в Ollama как параметры запроса; они не изменяют исходные веса модели.
+- Задания импорта сохраняются в SQLite и отображают прогресс, но не поддерживают продолжение после перезапуска Backend. При старте Backend незавершённые задания помечаются как неуспешные.

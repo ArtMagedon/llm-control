@@ -1,44 +1,59 @@
-# Windows Agent installation
+# Установка Windows Agent
 
-## 1. Prerequisites
+## 1. Предварительные требования
 
-- Windows 10/11.
+- Windows 10 или Windows 11.
 - Python 3.12.
-- Ollama installed and running on the PC.
-- The Ollama API reachable at http://127.0.0.1:11434.
-- A server-side AGENT_TOKEN copied from deploy/.env.
+- Установленная и запущенная на ПК Ollama.
+- API Ollama должен быть доступен по адресу `http://127.0.0.1:11434`.
+- Секрет `AGENT_TOKEN` со стороны сервера из файла `deploy/.env`.
 
-Do not configure Ollama to listen on 0.0.0.0. The Agent uses localhost.
+Не настраивайте Ollama на прослушивание адреса `0.0.0.0`. Agent подключается к Ollama через localhost.
 
-## 2. Install
+## 2. Установка
 
-Open PowerShell in the repository's agent directory:
+Откройте PowerShell в каталоге `agent` репозитория:
 
     Copy-Item .env.example .env
     notepad .env
 
-Set LLM_AGENT_TOKEN to the exact same secret as the server. Set LLM_AGENT_ALLOWED_ROOTS to the directories from which GGUF files may be imported. Use semicolon-separated absolute paths, for example:
+Задайте в `.env` значение `LLM_AGENT_TOKEN`, полностью совпадающее с серверным секретом `AGENT_TOKEN`. В `LLM_AGENT_ALLOWED_ROOTS` перечислите каталоги, из которых разрешено импортировать GGUF-файлы. Используйте абсолютные пути, разделяя их точкой с запятой:
 
     LLM_AGENT_ALLOWED_ROOTS=C:\Users\YourUser\Downloads;D:\AI\Models
 
-Then run:
+Затем выполните:
 
     .\install-agent.ps1
 
-The installer creates a Python virtual environment, installs dependencies and registers a Scheduled Task at the current user's logon. The task starts the Agent automatically after the user signs into Windows.
+Скрипт установки создаёт виртуальное окружение Python, устанавливает зависимости и регистрирует задачу Планировщика Windows для текущего пользователя. Эта задача запускает Agent автоматически после входа пользователя в Windows.
 
-## 3. Verify
+При необходимости проверьте остальные настройки в `.env`:
 
-Run:
+- `LLM_CONTROL_URL` — базовый адрес сервера; в production используйте HTTPS.
+- `LLM_AGENT_NODE_ID` — идентификатор узла. Он должен совпадать с серверной настройкой `COMPUTE_NODE_ID`; по умолчанию используется `main-pc`.
+- `OLLAMA_URL` — адрес локального API Ollama, по умолчанию `http://127.0.0.1:11434`.
+- `LLM_AGENT_RECONNECT_INTERVAL` и `LLM_AGENT_HEARTBEAT_INTERVAL` — интервал повторного подключения и отправки heartbeat.
+- `LLM_AGENT_STAGING_DIR` — каталог временного хранения загружаемых моделей.
+- `LLM_AGENT_MAX_DOWNLOAD_BYTES` — максимальный размер одной загрузки в байтах.
+
+## 3. Проверка
+
+Для ручного запуска из каталога `agent` выполните:
 
     .\run-agent.ps1
 
-The Agent should connect to wss://llm.mikosmart.opik.net/agent/ws. The Dashboard should report ONLINE and show the Ollama version, installed models and hardware telemetry.
+В этом режиме Agent работает в текущем окне PowerShell и должен подключиться к:
 
-## 4. Wake-on-LAN caveat
+    wss://llm.mikosmart.opik.net/agent/ws
 
-Wake-on-LAN can power on the PC at the network adapter/firmware level. The Agent task configured by default starts at user logon, so the control plane may continue to report STARTING/OFFLINE until Windows has a logged-in session. For unattended operation, configure an appropriate startup service/task and make Ollama available before interactive login. Test the exact S5/sleep behavior of the PC and Ethernet adapter.
+В Dashboard состояние узла должно измениться на `ONLINE`; при доступной Ollama должны отображаться её версия, установленные модели и аппаратная телеметрия. Если Agent подключился, но Ollama недоступна, интерфейс покажет отдельное состояние `OLLAMA_UNAVAILABLE`.
 
-## 5. Allowed file roots
+## 4. Особенность Wake-on-LAN
 
-The web file browser exposes only LLM_AGENT_ALLOWED_ROOTS. Do not set this to an entire system drive unless that is an intentional administrative decision. The Agent refuses paths outside the configured roots.
+Wake-on-LAN может включить ПК на уровне сетевого адаптера и прошивки. Но задача Agent, настроенная по умолчанию, запускается только при входе пользователя в систему. Поэтому после включения компьютера панель может продолжать показывать `OFFLINE`, пока пользователь не войдёт в Windows и задача Agent не запустится.
+
+Для автономной работы без входа пользователя настройте подходящую системную задачу или службу запуска и обеспечьте доступность Ollama до интерактивного входа. Проверьте фактическое поведение ПК и Ethernet-адаптера при выключении (S5) и переходе в спящий режим.
+
+## 5. Разрешённые каталоги файлов
+
+Браузер файлов в веб-интерфейсе показывает только каталоги, перечисленные в `LLM_AGENT_ALLOWED_ROOTS`. Не указывайте весь системный диск, если это не является осознанным административным решением. Agent отклоняет пути, находящиеся за пределами настроенных корневых каталогов.
