@@ -325,10 +325,18 @@ function Playground({ activeModel, online, onError }: { activeModel: string; onl
 
 function Tokens({ tokens, onChanged }: { tokens: Token[]; onChanged: () => void }) {
   const [name, setName] = useState(""), [secret, setSecret] = useState(""), [busy, setBusy] = useState(false);
+  const [expiryDays, setExpiryDays] = useState("never");
   async function create(event: FormEvent) {
     event.preventDefault(); setBusy(true);
-    try { const result = await api<{ token: string }>("/api/tokens", { method: "POST", body: jsonBody({ name }) }); setSecret(result.token); setName(""); onChanged(); }
-    finally { setBusy(false); }
+    const expires_at = expiryDays === "never"
+      ? null
+      : new Date(Date.now() + Number(expiryDays) * 24 * 60 * 60 * 1000).toISOString();
+    try {
+      const result = await api<{ token: string }>("/api/tokens", {
+        method: "POST", body: jsonBody({ name, expires_at })
+      });
+      setSecret(result.token); setName(""); onChanged();
+    } finally { setBusy(false); }
   }
   async function revoke(id: number) {
     if (window.confirm("Revoke this API token?")) { await api("/api/tokens/" + id, { method: "DELETE" }); onChanged(); }
@@ -337,8 +345,8 @@ function Tokens({ tokens, onChanged }: { tokens: Token[]; onChanged: () => void 
     await api("/api/tokens/" + token.id + "/status", { method: "PUT", body: jsonBody({ enabled }) });
     onChanged();
   }
-  return <div className="page-content"><section className="panel"><div className="panel-heading"><div><p className="eyebrow">OPENAI-COMPATIBLE ACCESS</p><h2>Create API token</h2></div></div><form className="inline-form" onSubmit={create}><label>Token name<input value={name} onChange={e => setName(e.target.value)} placeholder="OpenCode workstation" required /></label><button className="primary" disabled={busy || !name}>Create token</button></form>{secret && <div className="secret-box"><strong>Copy this token now. It will not be shown again.</strong><code>{secret}</code><button className="secondary small-button" onClick={() => navigator.clipboard.writeText(secret)}>Copy</button></div>}</section>
-    <section className="panel"><div className="panel-heading"><div><p className="eyebrow">ACCESS CREDENTIALS</p><h2>Existing tokens</h2></div></div><div className="token-list">{tokens.map(token => <div className="token-row" key={token.id}><div><strong>{token.name}</strong><code>{token.prefix}••••••••</code><small>Created {new Date(token.created_at).toLocaleString()} · Last used {token.last_used_at ? new Date(token.last_used_at).toLocaleString() : "Never"}</small></div><div className="row-actions">{token.revoked_at ? <span className="badge gray">Revoked</span> : <><button className="secondary small-button" onClick={() => setEnabled(token, !!token.disabled_at)}>{token.disabled_at ? "Enable" : "Disable"}</button><button className="danger-link" onClick={() => revoke(token.id)}>Revoke</button></>}</div></div>)}</div></section>
+  return <div className="page-content"><section className="panel"><div className="panel-heading"><div><p className="eyebrow">OPENAI-COMPATIBLE ACCESS</p><h2>Create API token</h2></div></div><form className="inline-form" onSubmit={create}><label>Token name<input value={name} onChange={e => setName(e.target.value)} placeholder="OpenCode workstation" required /></label><label>Token expiration<select aria-label="Token expiration" value={expiryDays} onChange={e => setExpiryDays(e.target.value)}><option value="never">Never expires</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select></label><button className="primary" disabled={busy || !name}>Create token</button></form>{secret && <div className="secret-box"><strong>Copy this token now. It will not be shown again.</strong><code>{secret}</code><button className="secondary small-button" onClick={() => navigator.clipboard.writeText(secret)}>Copy</button></div>}</section>
+    <section className="panel"><div className="panel-heading"><div><p className="eyebrow">ACCESS CREDENTIALS</p><h2>Existing tokens</h2></div></div><div className="token-list">{tokens.map(token => <div className="token-row" key={token.id}><div><strong>{token.name}</strong><code>{token.prefix}••••••••</code><small>Created {new Date(token.created_at).toLocaleString()} · Last used {token.last_used_at ? new Date(token.last_used_at).toLocaleString() : "Never"} · Expires {token.expires_at ? new Date(token.expires_at).toLocaleString() : "Never"}</small></div><div className="row-actions">{token.revoked_at ? <span className="badge gray">Revoked</span> : <><button className="secondary small-button" onClick={() => setEnabled(token, !!token.disabled_at)}>{token.disabled_at ? "Enable" : "Disable"}</button><button className="danger-link" onClick={() => revoke(token.id)}>Revoke</button></>}</div></div>)}</div></section>
   </div>;
 }
 

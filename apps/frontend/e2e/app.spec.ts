@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 async function mockControlPlane(page: import("@playwright/test").Page) {
   const tokens: Array<Record<string, unknown>> = [];
+  const observed: { tokenExpiry: string | null } = { tokenExpiry: null };
   await page.route("**/api/**", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -36,7 +37,8 @@ async function mockControlPlane(page: import("@playwright/test").Page) {
       return;
     }
     if (path === "/api/tokens" && method === "POST") {
-      const body = request.postDataJSON() as { name: string };
+      const body = request.postDataJSON() as { name: string; expires_at: string | null };
+      observed.tokenExpiry = body.expires_at;
       const token = {
         id: 1,
         name: body.name,
@@ -48,6 +50,7 @@ async function mockControlPlane(page: import("@playwright/test").Page) {
         name: token.name,
         prefix: token.prefix,
         created_at: new Date().toISOString(),
+        expires_at: body.expires_at,
         last_used_at: null,
         revoked_at: null,
         disabled_at: null,
@@ -72,10 +75,11 @@ async function mockControlPlane(page: import("@playwright/test").Page) {
     }
     await route.fulfill({ status: 404, json: { detail: "Not mocked in E2E test" } });
   });
+  return observed;
 }
 
 test("admin can use the control panel when the compute node is offline", async ({ page }) => {
-  await mockControlPlane(page);
+  const observed = await mockControlPlane(page);
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "LLM Control" })).toBeVisible();
@@ -94,7 +98,12 @@ test("admin can use the control panel when the compute node is offline", async (
   await page.getByRole("button", { name: "API tokens" }).click();
   await expect(page.getByRole("heading", { name: "Create API token" })).toBeVisible();
   await page.getByLabel("Token name").fill("E2E OpenCode");
+  await page.getByLabel("Token expiration").selectOption("30");
   await page.getByRole("button", { name: "Create token" }).click();
   await expect(page.getByText("sk-e2e-test-token-visible-once")).toBeVisible();
+  expect(observed.tokenExpiry).not.toBeNull();
+  const expiryTime = new Date(observed.tokenExpiry as string).getTime();
+  expect(expiryTime).toBeGreaterThan(Date.now() + 29 * 24 * 60 * 60 * 1000);
+  expect(expiryTime).toBeLessThan(Date.now() + 31 * 24 * 60 * 60 * 1000);
   await expect(page.getByText("Copy this token now. It will not be shown again.")).toBeVisible();
 });
