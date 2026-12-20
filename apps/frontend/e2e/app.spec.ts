@@ -78,7 +78,7 @@ async function mockControlPlane(page: import("@playwright/test").Page) {
   return observed;
 }
 
-test("admin can use the control panel when the compute node is offline", async ({ page }) => {
+test("admin can use the control panel when local Ollama is offline", async ({ page }) => {
   const observed = await mockControlPlane(page);
   await page.goto("/");
 
@@ -88,8 +88,8 @@ test("admin can use the control panel when the compute node is offline", async (
   await page.getByRole("button", { name: "Sign in" }).click();
 
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-  await expect(page.getByText("Compute offline")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Wake PC" })).toBeVisible();
+  await expect(page.getByText("Ollama offline")).toBeVisible();
+  await expect(page.getByText("Ollama on Windows")).toBeVisible();
 
   await page.getByRole("button", { name: "Models", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Model library" })).toBeVisible();

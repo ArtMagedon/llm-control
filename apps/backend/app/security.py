@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -61,7 +62,16 @@ def revoke_session(token: str | None) -> None:
 
 def require_same_origin(request: Request) -> None:
     origin = request.headers.get("origin")
-    if origin and origin.rstrip("/") != settings.public_base_url.rstrip("/"):
+    if not origin:
+        return
+    parsed = urlsplit(origin)
+    request_host = request.headers.get("host", "").lower()
+    if (
+        not parsed.scheme
+        or not parsed.netloc
+        or parsed.scheme.lower() != request.url.scheme.lower()
+        or parsed.netloc.lower() != request_host
+    ):
         raise HTTPException(status_code=403, detail="Invalid request origin")
 
 

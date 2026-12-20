@@ -4,11 +4,10 @@ import { formatAge, formatBytes } from "./lib/format";
 
 type User = { username: string };
 type NodeStatus = {
-  status: string; last_seen_seconds_ago: number | null; active_model: string | null; agent_version?: string;
-  ip_addresses?: Array<{ interface: string; address: string }>;
-  snapshot?: { hardware?: { hostname?: string; ip_addresses?: Array<{ interface: string; address: string }>; cpu_percent?: number; memory?: { total: number; used: number; percent: number };
-    gpus?: Array<{ name: string; gpu_utilization: number; memory_total: number; memory_used: number; temperature_c: number }>;
-  }; ollama?: { version?: string }; ollama_available?: boolean };
+  status: string;
+  last_seen_seconds_ago: number | null;
+  active_model: string | null;
+  snapshot?: { ollama?: { version?: string }; ollama_available?: boolean };
 };
 type Model = { name: string; size?: number; details?: Record<string, unknown>; modified_at?: string };
 type Token = { id: number; name: string; prefix: string; created_at: string; expires_at?: string; last_used_at?: string; revoked_at?: string; disabled_at?: string };
@@ -28,7 +27,7 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   }
   return <main className="login-shell"><form className="login-card" onSubmit={submit}>
     <div className="brand-mark">LC</div><p className="eyebrow">LOCAL INFERENCE CONTROL PLANE</p><h1>LLM Control</h1>
-    <p className="muted">Sign in to manage your Ollama compute node.</p>{error && <ErrorNotice message={error} />}
+    <p className="muted">Sign in to manage the local Ollama instance.</p>{error && <ErrorNotice message={error} />}
     <label>Username<input autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} required /></label>
     <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
     <button className="primary full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
@@ -64,19 +63,19 @@ export default function App() {
   if (loading) return <div className="loading-screen">Loading LLM Control…</div>;
   if (!user) return <Login onLogin={setUser} />;
   const nodeOnline = status?.status === "ONLINE";
-  const nodeReachable = !!status && status.status !== "OFFLINE";
+  const nodeReachable = nodeOnline;
   const title = nav.find(item => item[0] === page)?.[1] || "Overview";
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark small">LC</div><div><strong>LLM Control</strong><span>Control plane</span></div></div>
-      <div className="node-pill"><span className={"dot " + (nodeReachable ? "online" : "offline")} /><div><strong>{nodeOnline ? "Compute online" : nodeReachable ? "Agent online · Ollama unavailable" : "Compute offline"}</strong><small>{status?.snapshot?.hardware?.hostname || "main-pc"}</small></div></div>
+      <div className="node-pill"><span className={"dot " + (nodeReachable ? "online" : "offline")} /><div><strong>{nodeOnline ? "Ollama online" : "Ollama offline"}</strong><small>Local Windows host</small></div></div>
       <nav>{nav.map(([key, label]) => <button key={key} className={page === key ? "nav-item active" : "nav-item"} onClick={() => setPage(key)}><span className="nav-indicator" />{label}</button>)}</nav>
       <div className="sidebar-bottom"><div className="user-chip"><span className="avatar">{user.username.slice(0, 1).toUpperCase()}</span><div><strong>{user.username}</strong><small>Administrator</small></div></div><button className="quiet-button" onClick={doLogout}>Sign out</button></div>
     </aside>
     <main className="main-area">
       <header className="topbar"><div><p className="eyebrow">LLM CONTROL / {title.toUpperCase()}</p><h1>{title}</h1></div><div className="top-actions"><span className={"status-label " + (nodeOnline ? "success" : "warning")}><i className={"dot " + (nodeReachable ? "online" : "offline")} />{nodeOnline ? "ONLINE" : nodeReachable ? "OLLAMA UNAVAILABLE" : "OFFLINE"}</span><button className="secondary" onClick={() => setRefreshKey(value => value + 1)}>Refresh</button></div></header>
       {error && <ErrorNotice message={error} />}
-      {page === "overview" && <Dashboard status={status} models={models} nodeReachable={nodeReachable} onWake={() => api<{ confirmed: boolean; message: string }>("/api/system/wake", { method: "POST" }).then(result => { window.alert(result.message); setRefreshKey(v => v + 1); }).catch(e => setError(e.message))} />}
+      {page === "overview" && <Dashboard status={status} models={models} nodeReachable={nodeReachable} />}
       {page === "models" && <Models models={models} status={status} onChanged={() => setRefreshKey(v => v + 1)} onError={setError} />}
       {page === "playground" && <Playground activeModel={status?.active_model || ""} online={nodeOnline} onError={setError} />}
       {page === "tokens" && <Tokens tokens={tokens} onChanged={() => setRefreshKey(v => v + 1)} />}
@@ -86,26 +85,27 @@ export default function App() {
   </div>;
 }
 
-function Dashboard({ status, models, nodeReachable, onWake }: { status: NodeStatus | null; models: Model[]; nodeReachable: boolean; onWake: () => void }) {
-  const online = status?.status === "ONLINE", hardware = status?.snapshot?.hardware, gpu = hardware?.gpus?.[0];
+function Dashboard({ status, models, nodeReachable }: { status: NodeStatus | null; models: Model[]; nodeReachable: boolean }) {
+  const online = status?.status === "ONLINE";
+  const version = status?.snapshot?.ollama?.version || "—";
   return <div className="page-content">
-    {!nodeReachable && <section className="offline-banner"><div><span className="status-icon">!</span><div><strong>Compute node is unavailable</strong><p>The control plane is running. Generation and model operations will resume when the Windows PC reconnects.</p><small>Last heartbeat: {formatAge(status?.last_seen_seconds_ago)}</small></div></div><button className="primary" onClick={onWake}>Wake PC</button></section>}
-    {nodeReachable && !online && <div className="notice error">The Agent is connected, but Ollama is unavailable. Check that the Ollama service is running on the compute PC.</div>}
+    {!nodeReachable && <section className="offline-banner"><div><span className="status-icon">!</span><div><strong>Ollama is unavailable</strong><p>The control panel is running, but it cannot connect to the Ollama API on this Windows PC. Check that Ollama is running and that Docker can reach the host.</p></div></div></section>}
     <div className="stats-grid">
-      <Stat label="Compute node" value={online ? "Online" : "Offline"} detail={(hardware?.ip_addresses || []).map(item => item.address).join(", ") || hardware?.hostname || "main-pc"} tone={online ? "green" : "amber"} />
-      <Stat label="Installed models" value={String(models.length)} detail="Last synchronized inventory" />
-      <Stat label="Active model" value={status?.active_model || "Not selected"} detail={status?.snapshot?.ollama?.version || "Ollama"} />
-      <Stat label="GPU utilization" value={gpu ? String(gpu.gpu_utilization) + "%" : "—"} detail={gpu?.name || "GPU telemetry unavailable"} />
+      <Stat label="Ollama API" value={online ? "Online" : "Offline"} detail="Native Windows service" tone={online ? "green" : "amber"} />
+      <Stat label="Installed models" value={String(models.length)} detail="Local Ollama inventory" />
+      <Stat label="Active model" value={status?.active_model || "Not selected"} detail="Selected in LLM Control" />
+      <Stat label="Ollama version" value={version} detail="Host runtime" />
     </div>
     <div className="content-grid">
-      <section className="panel"><div className="panel-heading"><div><p className="eyebrow">COMPUTE</p><h2>Hardware status</h2></div><span className={"badge " + (online ? "green" : "gray")}>{online ? "Live telemetry" : "Last known"}</span></div>
-        <div className="metric-list"><Metric label="CPU" value={hardware?.cpu_percent != null ? hardware.cpu_percent.toFixed(1) + "%" : "—"} percent={hardware?.cpu_percent || 0} />
-          <Metric label="Memory" value={hardware?.memory ? hardware.memory.percent.toFixed(1) + "%" : "—"} percent={hardware?.memory?.percent || 0} />
-          <Metric label="GPU memory" value={gpu ? formatBytes(gpu.memory_used) + " / " + formatBytes(gpu.memory_total) : "—"} percent={gpu ? gpu.memory_used / gpu.memory_total * 100 : 0} />
-          <Metric label="GPU temperature" value={gpu?.temperature_c != null ? gpu.temperature_c + "°C" : "—"} percent={gpu?.temperature_c || 0} /></div>
+      <section className="panel"><div className="panel-heading"><div><p className="eyebrow">RUNTIME</p><h2>Connection status</h2></div><span className={"badge " + (online ? "green" : "gray")}>{online ? "Connected" : "Disconnected"}</span></div>
+        <div className="metric-list">
+          <div className="metric"><div><span>Control panel</span><strong>Docker container</strong></div></div>
+          <div className="metric"><div><span>Inference runtime</span><strong>Ollama on Windows</strong></div></div>
+          <div className="metric"><div><span>Internal endpoint</span><strong>host.docker.internal:11434</strong></div></div>
+        </div>
       </section>
       <section className="panel"><div className="panel-heading"><div><p className="eyebrow">MODEL INVENTORY</p><h2>Installed models</h2></div><span className="count">{models.length}</span></div>
-        {models.length ? <div className="model-list">{models.slice(0, 5).map(model => <div className="model-row" key={model.name}><div className="model-icon">M</div><div className="model-info"><strong>{model.name}</strong><small>{formatBytes(model.size)}</small></div>{model.name === status?.active_model && <span className="badge green">Active</span>}</div>)}</div> : <EmptyState title="No cached models" text={online ? "Open Models to synchronize the Ollama inventory." : "Model inventory will be refreshed when the node reconnects."} />}
+        {models.length ? <div className="model-list">{models.slice(0, 5).map(model => <div className="model-row" key={model.name}><div className="model-icon">M</div><div className="model-info"><strong>{model.name}</strong><small>{formatBytes(model.size)}</small></div>{model.name === status?.active_model && <span className="badge green">Active</span>}</div>)}</div> : <EmptyState title="No models found" text={online ? "Open Models to pull or import a GGUF model." : "The model inventory will appear when Ollama becomes available."} />}
       </section>
     </div>
   </div>;
@@ -139,10 +139,10 @@ function Models({ models, status, onChanged, onError }: { models: Model[]; statu
     catch (e) { onError((e as Error).message); }
   }
   return <div className="page-content">
-    <div className="section-toolbar"><div><h2>Model library</h2><p className="muted">Installed models on the Windows compute node.</p></div><div className="row-actions">{active && <button className="secondary" disabled={!!busy} onClick={deactivate}>Deactivate active model</button>}<button className="primary" onClick={() => setModal(true)}>＋ Add model</button></div></div>
-    {status?.status !== "ONLINE" && <ErrorNotice message="The compute node is offline. The list below is the last known inventory and may be stale." />}
+    <div className="section-toolbar"><div><h2>Model library</h2><p className="muted">Installed models on the local Ollama instance.</p></div><div className="row-actions">{active && <button className="secondary" disabled={!!busy} onClick={deactivate}>Deactivate active model</button>}<button className="primary" onClick={() => setModal(true)}>＋ Add model</button></div></div>
+    {status?.status !== "ONLINE" && <ErrorNotice message="The local Ollama instance is offline. The list below is the last known inventory and may be stale." />}
     <section className="panel table-panel"><div className="table-head"><span>Model</span><span>Size</span><span>Modified</span><span>Status</span><span>Actions</span></div>
-      {models.length === 0 ? <EmptyState title="No models found" text="Connect the compute PC or import a GGUF model." /> : models.map(model => <div className="table-row" key={model.name}>
+      {models.length === 0 ? <EmptyState title="No models found" text="Pull a model from the Ollama library or import a GGUF file." /> : models.map(model => <div className="table-row" key={model.name}>
         <div className="model-info"><strong>{model.name}</strong><small>{String((model.details as any)?.details?.family || "Ollama model")}</small></div><span>{formatBytes(model.size)}</span><span>{model.modified_at ? new Date(model.modified_at).toLocaleDateString() : "—"}</span><span>{model.name === active ? <span className="badge green">Active</span> : <span className="badge gray">Installed</span>}</span>
         <div className="row-actions"><button className="secondary small-button" onClick={() => setConfigureModel(model.name)}>Configure</button>{model.name !== active && <button className="secondary small-button" disabled={!!busy} onClick={() => activate(model.name)}>{busy === model.name ? "Loading…" : "Activate"}</button>}<button className="danger-link" onClick={() => remove(model.name)} disabled={model.name === active}>Delete</button></div>
       </div>)}
@@ -153,10 +153,10 @@ function Models({ models, status, onChanged, onError }: { models: Model[]; statu
 }
 
 function ImportModal({ onClose, onDone, onError }: { onClose: () => void; onDone: () => void; onError: (message: string) => void }) {
-  const [mode, setMode] = useState<"url" | "hf" | "local" | "upload">("hf");
+  const [mode, setMode] = useState<"pull" | "url" | "hf" | "upload">("pull");
   const [url, setUrl] = useState(""), [name, setName] = useState(""), [hfToken, setHfToken] = useState("");
   const [files, setFiles] = useState<Array<{ path: string; size?: number }>>([]), [selected, setSelected] = useState("");
-  const [browsePath, setBrowsePath] = useState(""), [browse, setBrowse] = useState<any>(null), [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [progress, setProgress] = useState("");
   const [jobId, setJobId] = useState("");
   const [parameters, setParameters] = useState({
@@ -186,29 +186,24 @@ function ImportModal({ onClose, onDone, onError }: { onClose: () => void; onDone
     try { const result = await api<{ files: Array<{ path: string; size?: number }> }>("/api/models/import/huggingface/files", { method: "POST", body: jsonBody({ repo_url: url, hf_token: hfToken || null }) }); setFiles(result.files || []); if (result.files?.length) setSelected(result.files[0].path); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  async function browseDirectory(path = browsePath) {
-    setBusy(true); setError("");
-    try { const query = path ? "?path=" + encodeURIComponent(path) : ""; const result = await api<any>("/api/node/files" + query); setBrowse(result); setBrowsePath(result.path); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
       let job: { job_id: string };
-      if (mode === "url") job = await api<{ job_id: string }>("/api/models/import/url", { method: "POST", body: jsonBody({ url, name, hf_token: hfToken || null, options: importOptions }) });
+      if (mode === "pull") job = await api<{ job_id: string }>("/api/models/import/pull", { method: "POST", body: jsonBody({ name }) });
+      else if (mode === "url") job = await api<{ job_id: string }>("/api/models/import/url", { method: "POST", body: jsonBody({ url, name, hf_token: hfToken || null, options: importOptions }) });
       else if (mode === "hf") {
         const parts = url.replace(/\/$/, "").split("/"), owner = parts[parts.length - 2], repo = parts[parts.length - 1];
         const encoded = selected.split("/").map(encodeURIComponent).join("/");
         const direct = "https://huggingface.co/" + owner + "/" + repo + "/resolve/main/" + encoded;
         job = await api<{ job_id: string }>("/api/models/import/url", { method: "POST", body: jsonBody({ url: direct, name, hf_token: hfToken || null, options: importOptions }) });
-      } else if (mode === "local") job = await api<{ job_id: string }>("/api/models/import/local", { method: "POST", body: jsonBody({ path: selected, name, options: importOptions }) });
-      else {
+      } else {
         if (!file) throw new Error("Choose a GGUF file");
         const form = new FormData(); form.append("file", file); form.append("name", name); form.append("options", JSON.stringify(importOptions));
         job = await api<{ job_id: string }>("/api/models/import/upload", { method: "POST", body: form });
       }
       setJobId(job.job_id);
-      setProgress("Queued on compute node…");
+      setProgress("Queued on local Ollama instance…");
       await waitForImport(job.job_id);
       onDone();
     } catch (e) {
@@ -231,13 +226,13 @@ function ImportModal({ onClose, onDone, onError }: { onClose: () => void; onDone
   }
   return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) void cancelImport(); }}><form className="modal-card" onSubmit={submit}>
     <div className="modal-heading"><div><p className="eyebrow">MODEL IMPORT</p><h2>Add a model</h2></div><button type="button" className="icon-button" onClick={() => void cancelImport()}>×</button></div>
-    <div className="tabs">{(["hf", "url", "local", "upload"] as const).map(item => <button type="button" key={item} className={mode === item ? "tab active" : "tab"} onClick={() => { setMode(item); setError(""); }}>{({ hf: "Hugging Face", url: "Direct URL", local: "This PC", upload: "Upload file" } as any)[item]}</button>)}</div>
+    <div className="tabs">{(["pull", "hf", "url", "upload"] as const).map(item => <button type="button" key={item} className={mode === item ? "tab active" : "tab"} onClick={() => { setMode(item); setError(""); }}>{({ pull: "Ollama library", hf: "Hugging Face", url: "Direct URL", upload: "Upload GGUF" } as any)[item]}</button>)}</div>
     {mode === "hf" && <><label>Repository URL<input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://huggingface.co/owner/model-GGUF" required /></label><label>Hugging Face token <span className="muted">(optional)</span><input type="password" value={hfToken} onChange={e => setHfToken(e.target.value)} /></label><button type="button" className="secondary" onClick={loadFiles} disabled={busy || !url}>Find GGUF files</button>{files.length > 0 && <label>GGUF file<select value={selected} onChange={e => setSelected(e.target.value)}>{files.map(item => <option value={item.path} key={item.path}>{item.path} {item.size ? "(" + formatBytes(item.size) + ")" : ""}</option>)}</select></label>}</>}
     {mode === "url" && <label>Direct GGUF URL<input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://host/path/model.gguf" required /></label>}
-    {mode === "local" && <><div className="browser-toolbar"><span className="muted">Windows PC file browser</span><button type="button" className="secondary small-button" onClick={() => browseDirectory("")}>Browse</button>{browse?.parent && <button type="button" className="secondary small-button" onClick={() => browseDirectory(browse.parent)}>Up</button>}</div>{browse && <div className="file-browser"><div className="muted path-label">{browse.path}</div>{browse.entries.map((entry: any) => <button type="button" key={entry.path} className={"file-entry " + (selected === entry.path ? "selected" : "")} onClick={() => entry.is_directory ? browseDirectory(entry.path) : setSelected(entry.path)}><span>{entry.is_directory ? "▸" : "GGUF"}</span><span>{entry.name}</span><small>{entry.size ? formatBytes(entry.size) : ""}</small></button>)}</div>}<p className="muted">The Agent can browse only configured import directories.</p></>}
-    {mode === "upload" && <label>GGUF file<input type="file" accept=".gguf" onChange={e => setFile(e.target.files?.[0] || null)} required /><small className="muted">The browser uploads the file to the control server, then the Agent transfers it to the compute PC.</small></label>}
-    <label>Model name<input value={name} onChange={e => setName(e.target.value)} placeholder="qwen-local:latest" required pattern="[A-Za-z0-9._:-]+" /></label>
-    <details className="import-options">
+    {mode === "pull" && <p className="muted">Enter a model name from the Ollama library below, for example qwen3:8b or llama3.3:70b.</p>}
+    {mode === "upload" && <label>GGUF file<input type="file" accept=".gguf" onChange={e => setFile(e.target.files?.[0] || null)} required /><small className="muted">The browser uploads the GGUF file to the control container, which sends it directly to the local Ollama API.</small></label>}
+    <label>{mode === "pull" ? "Ollama model name" : "New model name"}<input value={name} onChange={e => setName(e.target.value)} placeholder={mode === "pull" ? "qwen3:8b" : "qwen-local:latest"} required pattern={mode === "pull" ? "[A-Za-z0-9._:/-]+" : "[A-Za-z0-9._:-]+"} /></label>
+    {mode !== "pull" && <details className="import-options">
       <summary>Modelfile parameters</summary>
       <div className="settings-grid">
         {Object.entries(parameters).map(([key, value]) => <label key={key}>{key}
@@ -247,11 +242,11 @@ function ImportModal({ onClose, onDone, onError }: { onClose: () => void; onDone
         </label>)}
       </div>
       <label>System prompt<textarea rows={3} value={systemPrompt} onChange={event => setSystemPrompt(event.target.value)} placeholder="Optional instructions applied when creating the model" /></label>
-      <p className="muted">Values are embedded in the generated Modelfile. The Agent validates supported parameters and numeric ranges before model creation.</p>
-    </details>
+      <p className="muted">Values are embedded in the generated Modelfile. The control panel validates supported parameters and numeric ranges before model creation.</p>
+    </details>}
     {error && <ErrorNotice message={error} />}
     {progress && <p className="muted">{progress}</p>}
-    <div className="modal-actions"><button type="button" className="secondary" onClick={cancelImport}>{jobId ? "Cancel import" : "Close"}</button><button className="primary" disabled={busy || !name || (mode === "hf" && !selected) || (mode === "local" && !selected)}>{busy ? "Importing…" : "Import model"}</button></div>
+    <div className="modal-actions"><button type="button" className="secondary" onClick={cancelImport}>{jobId ? "Cancel import" : "Close"}</button><button className="primary" disabled={busy || !name || (mode === "hf" && !selected)}>{busy ? "Importing…" : "Import model"}</button></div>
   </form></div>;
 }
 
@@ -315,8 +310,8 @@ function Playground({ activeModel, online, onError }: { activeModel: string; onl
     } catch (e) { onError((e as Error).message); setMessages(history); }
     finally { setBusy(false); }
   }
-  return <div className="page-content playground-page"><div className="section-toolbar"><div><h2>Model playground</h2><p className="muted">A persistent text conversation for the active model.</p></div><div className="row-actions"><span className="badge">{activeModel || "No model selected"}</span><button className="secondary small-button" onClick={clearHistory} disabled={!messages.length}>Clear history</button></div></div>
-    {!online && <ErrorNotice message="Compute node is offline. The conversation remains available, but generation is disabled." />}
+  return <div className="page-content playground-page"><div className="section-toolbar"><div><h2>Model playground</h2><p className="muted">A persistent text conversation with the active local model.</p></div><div className="row-actions"><span className="badge">{activeModel || "No model selected"}</span><button className="secondary small-button" onClick={clearHistory} disabled={!messages.length}>Clear history</button></div></div>
+    {!online && <ErrorNotice message="Ollama is offline. The conversation remains available, but generation is disabled." />}
     <section className="panel chat-panel"><div className="chat-messages">{messages.length === 0 ? <EmptyState title="Start a conversation" text="Send a prompt to test the currently active model." /> : messages.map((message, index) => <div className={"chat-message " + message.role} key={index}><span className="message-role">{message.role === "user" ? "YOU" : "MODEL"}</span><p>{message.content || (busy && index === messages.length - 1 ? "…" : "")}</p></div>)}</div>
       <form className="chat-form" onSubmit={send}><div className="chat-options"><label>Temperature <input type="number" min="0" max="2" step="0.1" value={temperature} onChange={e => setTemperature(Number(e.target.value))} /></label><span className="muted">Text only · streaming enabled</span></div><div className="chat-input"><textarea value={input} onChange={e => setInput(e.target.value)} placeholder="Message the active model…" rows={2} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} /><button className="primary" disabled={!online || !activeModel || busy || !input.trim()}>{busy ? "…" : "Send"}</button></div></form>
     </section>

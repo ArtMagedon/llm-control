@@ -7,9 +7,15 @@ from app import main
 from app.database import db
 
 
-class FakeAgent:
+class FakeOllama:
     online = True
-    snapshot = {}
+    snapshot = {"ollama_available": True}
+
+    async def refresh_status(self):
+        return True
+
+    async def close(self):
+        return None
 
     async def stream(self, command, payload, timeout=30):
         assert command == "ollama.chat"
@@ -19,7 +25,7 @@ class FakeAgent:
         yield {"done": True, "prompt_eval_count": 2, "eval_count": 1}
 
 
-class FakeToolAgent:
+class FakeToolOllama:
     calls = 0
 
     async def stream(self, command, payload, timeout=30):
@@ -46,7 +52,7 @@ def login_and_token(client):
 def test_streaming_openai_chat_gateway(client, monkeypatch):
     token = login_and_token(client)
     db.set_setting("active_model", "local-test:latest")
-    monkeypatch.setattr(main, "agent_manager", FakeAgent())
+    monkeypatch.setattr(main, "ollama_manager", FakeOllama())
     response = client.post(
         "/v1/chat/completions",
         headers={"Authorization": "Bearer " + token},
@@ -66,9 +72,9 @@ def test_streaming_openai_chat_gateway(client, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(monkeypatch):
-    fake_agent = FakeToolAgent()
+    fake_agent = FakeToolOllama()
     fake_agent.calls = 0
-    monkeypatch.setitem(main.ollama_stream.__globals__, "agent_manager", fake_agent)
+    monkeypatch.setitem(main.ollama_stream.__globals__, "ollama_manager", fake_agent)
     monkeypatch.setitem(main.ollama_stream.__globals__, "generation_lock", asyncio.Lock())
     request = main.ChatRequest(
         model="local-test:latest",
@@ -104,7 +110,7 @@ async def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(monkeypa
 def test_non_streaming_openai_chat_gateway(client, monkeypatch):
     token = login_and_token(client)
     db.set_setting("active_model", "local-test:latest")
-    monkeypatch.setattr(main, "agent_manager", FakeAgent())
+    monkeypatch.setattr(main, "ollama_manager", FakeOllama())
     response = client.post(
         "/v1/chat/completions",
         headers={"Authorization": "Bearer " + token},

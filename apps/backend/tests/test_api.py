@@ -5,16 +5,21 @@ from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.database import db
+from app import main
 from app.main import app
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "agent_token", "agent-secret-that-is-long-enough-for-tests-123")
+    async def ollama_offline() -> bool:
+        main.ollama_manager.online = False
+        main.ollama_manager.snapshot = {"ollama_available": False, "ollama": {}}
+        return False
+
+    monkeypatch.setattr(main.ollama_manager, "refresh_status", ollama_offline)
     monkeypatch.setattr(settings, "admin_password", "test-password-longer-than-fourteen")
     monkeypatch.setattr(settings, "cookie_secure", False)
     monkeypatch.setattr(settings, "session_ttl_seconds", 3600)
-    monkeypatch.setattr(settings, "wake_mac", "")
     db.path = str(tmp_path / "test.db")
     with TestClient(app) as test_client:
         yield test_client
@@ -110,7 +115,7 @@ def test_gateway_reports_offline_node(client):
         json={"model": "local-test:latest", "messages": [{"role": "user", "content": "test"}]},
     )
     assert response.status_code == 503
-    assert response.json()["error"]["type"] == "compute_node_unavailable"
+    assert response.json()["error"]["type"] == "ollama_unavailable"
 
 
 def test_model_config_can_be_edited_while_offline(client):
@@ -133,10 +138,12 @@ def test_invalid_generation_config_is_rejected(client):
     assert response.status_code == 422
 
 
-def test_wake_requires_mac_configuration(client):
+def test_status_reports_native_ollama_unavailable(client):
     login(client)
-    response = client.post("/api/system/wake")
-    assert response.status_code == 409
+    response = client.get("/api/system/status")
+    assert response.status_code == 200
+    assert response.json()["status"] == "OFFLINE"
+    assert response.json()["snapshot"]["ollama_available"] is False
 
 
 def test_password_can_be_changed(client):
@@ -155,31 +162,19 @@ def test_password_can_be_changed(client):
 
 
 
-def test_login_rate_limit_uses_forwarded_client_ip(client):
-    first_ip = "203.0.113.41"
-    second_ip = "198.51.100.27"
+def test_login_rate_limit_is_applied_to_local_client(client):
     for _ in range(5):
         response = client.post(
             "/api/auth/login",
-            headers={"X-Real-IP": first_ip},
             json={"username": "admin", "password": "wrong"},
         )
         assert response.status_code == 401
 
     blocked = client.post(
         "/api/auth/login",
-        headers={"X-Real-IP": first_ip},
         json={"username": "admin", "password": "wrong"},
     )
     assert blocked.status_code == 429
-
-    another_client = client.post(
-        "/api/auth/login",
-        headers={"X-Real-IP": second_ip},
-        json={"username": "admin", "password": "wrong"},
-    )
-    assert another_client.status_code == 401
-
 
 
 def test_api_token_expiry_is_enforced(client):

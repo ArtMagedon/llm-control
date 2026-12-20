@@ -13,9 +13,7 @@ export default defineConfig({
     host: "0.0.0.0",
     proxy: {
       "/api": "http://127.0.0.1:8000",
-      "/v1": "http://127.0.0.1:8000",
-      "/agent": { target: "ws://127.0.0.1:8000", ws: true },
-      "/internal": "http://127.0.0.1:8000"
+      "/v1": "http://127.0.0.1:8000"
     }
   }
 } as any);
