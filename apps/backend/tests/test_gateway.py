@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -19,10 +20,10 @@ class FakeAgent:
 
 
 class FakeToolAgent:
-    online = True
-    snapshot = {}
+    calls = 0
 
     async def stream(self, command, payload, timeout=30):
+        self.calls += 1
         assert command == "ollama.chat"
         yield {
             "message": {
@@ -65,7 +66,10 @@ def test_streaming_openai_chat_gateway(client, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(monkeypatch):
-    monkeypatch.setattr(main, "agent_manager", FakeToolAgent())
+    fake_agent = FakeToolAgent()
+    fake_agent.calls = 0
+    monkeypatch.setitem(main.ollama_stream.__globals__, "agent_manager", fake_agent)
+    monkeypatch.setitem(main.ollama_stream.__globals__, "generation_lock", asyncio.Lock())
     request = main.ChatRequest(
         model="local-test:latest",
         messages=[{"role": "user", "content": "Read README.md"}],
@@ -82,6 +86,7 @@ async def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(monkeypa
         for line in chunk.splitlines()
         if line.startswith("data: ") and line[6:] != "[DONE]"
     ]
+    assert fake_agent.calls == 1
     tool_events = [
         event for event in events
         if event.get("choices", [{}])[0].get("delta", {}).get("tool_calls")
