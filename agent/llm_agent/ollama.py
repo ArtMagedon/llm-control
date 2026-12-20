@@ -7,16 +7,24 @@ import httpx
 class OllamaClient:
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
+        self.request_timeout = httpx.Timeout(60.0, connect=5.0)
+        self.long_timeout = httpx.Timeout(1800.0, connect=5.0)
+        # Ollama may spend a long time loading a model or generating the first token.
+        # The Backend applies the overall operation timeout and cancels abandoned streams.
+        self.stream_timeout = httpx.Timeout(60.0, connect=5.0, read=None)
         self.client = httpx.AsyncClient(
-            timeout=httpx.Timeout(60.0, connect=5.0),
+            timeout=self.request_timeout,
             trust_env=False,
         )
 
     async def close(self) -> None:
         await self.client.aclose()
 
-    async def json(self, method: str, path: str, payload: dict | None = None) -> dict[str, Any]:
-        response = await self.client.request(method, self.base_url + path, json=payload)
+    async def json(self, method: str, path: str, payload: dict | None = None,
+                   timeout: httpx.Timeout | float | None = None) -> dict[str, Any]:
+        response = await self.client.request(
+            method, self.base_url + path, json=payload, timeout=timeout
+        )
         response.raise_for_status()
         return response.json()
 
@@ -37,6 +45,7 @@ class OllamaClient:
                 await self.json(
                     "POST", "/api/generate",
                     {"model": current, "prompt": "", "keep_alive": 0, "stream": False},
+                    timeout=self.long_timeout,
                 )
                 unloaded.append(current)
         return {"unloaded": unloaded}
@@ -48,11 +57,13 @@ class OllamaClient:
             if current and current != model:
                 await self.json(
                     "POST", "/api/generate",
-                    {"model": current, "prompt": "", "keep_alive": 0},
+                    {"model": current, "prompt": "", "keep_alive": 0, "stream": False},
+                    timeout=self.long_timeout,
                 )
         await self.json(
             "POST", "/api/generate",
             {"model": model, "prompt": "", "keep_alive": "5m", "stream": False},
+            timeout=self.long_timeout,
         )
         return {"active_model": model, "loaded_models": await self.ps()}
 
@@ -61,7 +72,8 @@ class OllamaClient:
 
     async def chat_stream(self, payload: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
         async with self.client.stream(
-            "POST", self.base_url + "/api/chat", json={**payload, "stream": True}
+            "POST", self.base_url + "/api/chat",
+            json={**payload, "stream": True}, timeout=self.stream_timeout
         ) as response:
             response.raise_for_status()
             async for line in response.aiter_lines():
@@ -76,6 +88,7 @@ class OllamaClient:
         async with self.client.stream(
             "POST", self.base_url + "/api/create",
             json={"name": name, "modelfile": modelfile, "stream": True},
+            timeout=self.stream_timeout,
         ) as response:
             response.raise_for_status()
             async for line in response.aiter_lines():
