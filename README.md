@@ -1,52 +1,81 @@
 # LLM Control
 
-Self-hosted control plane for local Ollama models. The web UI and OpenAI-compatible API Gateway run on an always-on Ubuntu server; a Windows Agent maintains an outbound authenticated WebSocket connection to the server and executes model operations against local Ollama.
+**LLM Control** — self-hosted панель управления локальными языковыми моделями Ollama. Веб-интерфейс и OpenAI-совместимый API Gateway размещаются на постоянно работающем сервере Ubuntu. Windows Agent устанавливает исходящее аутентифицированное WebSocket-соединение с сервером и выполняет операции с локальной Ollama.
 
-- Public URL: https://llm.mikosmart.opik.net
-- Compute runtime: Ollama on Windows
-- Control plane: FastAPI + React, Docker Compose
-- Primary client: OpenCode
+- **Веб-интерфейс:** https://llm.mikosmart.opik.net
+- **Вычислительный узел:** Windows-ПК с Ollama
+- **Серверная часть:** FastAPI + React, развёртывание через Docker Compose
+- **Основной API-клиент:** OpenCode
 
-## Architecture
+## Архитектура
 
-- Control Plane: authentication, API tokens, model configuration, Playground, operation logs and OpenAI-compatible API.
-- Compute Agent: outbound WSS, Ollama requests, model downloads/imports, file browsing and hardware telemetry.
-- Ollama: expected at 127.0.0.1:11434 on the Windows PC; never publish it to the Internet.
-- Nginx: TLS termination and reverse proxy on MikoServer.
+Система состоит из четырёх компонентов:
 
-The UI remains available while the PC is powered off. The server reports the compute node as OFFLINE and returns HTTP 503 for generation requests.
+- **Control Plane** — аутентификация администратора, API-токены, настройки моделей, Playground, журнал операций и OpenAI-совместимый API.
+- **Compute Agent** — исходящее защищённое WSS-соединение с сервером, управление Ollama, импорт моделей, просмотр разрешённых каталогов и сбор аппаратной телеметрии.
+- **Ollama** — работает нативно на Windows-ПК и по умолчанию доступна Agent только через \`127.0.0.1:11434\`. Не следует публиковать её API в Интернет.
+- **Nginx** — завершает TLS-соединения и проксирует запросы к серверным компонентам на MikoServer.
 
-## Repository layout
+Веб-интерфейс и API Gateway остаются доступными, даже когда Windows-ПК выключен. В этом случае панель показывает состояние \`OFFLINE\`, а запросы на генерацию возвращают HTTP 503. Настройки панели и управление API-токенами при этом остаются доступны.
 
-- apps/backend — FastAPI control plane and API Gateway.
-- apps/frontend — React/TypeScript administration UI.
-- agent — Windows compute agent.
-- deploy — Docker Compose, Nginx template and deployment scripts.
-- docs — architecture, API, security, testing and installation instructions.
+## Структура репозитория
 
-## Quick start
+- \`apps/backend\` — Backend на FastAPI и API Gateway.
+- \`apps/frontend\` — административный интерфейс на React и TypeScript.
+- \`agent\` — Compute Agent для Windows.
+- \`deploy\` — Docker Compose, шаблон конфигурации Nginx и скрипты развёртывания.
+- \`docs\` — архитектура, API, безопасность, тестирование и инструкции по установке.
 
-- Server deployment: docs/development.md and deploy/README.md.
-- Windows Agent: docs/windows-agent.md.
-- OpenCode: docs/opencode.md.
-- API reference: docs/api.md.
+## Быстрый переход к документации
 
-Never commit .env files, API keys, Agent tokens or model weights.
+- Развёртывание на сервере: [docs/development.md](docs/development.md) и [deploy/README.md](deploy/README.md).
+- Установка Windows Agent: [docs/windows-agent.md](docs/windows-agent.md).
+- Подключение OpenCode: [docs/opencode.md](docs/opencode.md).
+- Справочник API: [docs/api.md](docs/api.md).
+- Протокол взаимодействия Backend и Agent: [docs/agent-protocol.md](docs/agent-protocol.md).
+- Модель безопасности: [docs/security.md](docs/security.md).
+- План проверок: [docs/testing.md](docs/testing.md).
 
-## API
+Не добавляйте в Git \`.env\`-файлы, API-токены, секрет Agent и файлы весов моделей.
 
-Configure a custom OpenAI-compatible provider with base URL https://llm.mikosmart.opik.net/v1 and an API token created in the web interface.
+## OpenAI-совместимый API
 
-Implemented endpoints:
-- GET /v1/models
-- GET /v1/models/{id}
-- POST /v1/chat/completions (streaming and non-streaming; text and function tool calls)
-- POST /v1/completions (legacy prompt adapter)
+Для подключения OpenCode или другого клиента, поддерживающего OpenAI Chat Completions, используйте базовый адрес:
 
-Only one active model is exposed and used at a time.
+    https://llm.mikosmart.opik.net/v1
 
-## Current implementation scope
+API-токен создаётся в веб-интерфейсе в разделе **API Tokens**. Полное значение токена показывается только один раз.
 
-The repository contains a runnable MVP covering authentication, API tokens, the OpenAI-compatible Gateway, one active model, Windows Agent connectivity, model inventory/activation/deactivation, GGUF imports, import-job progress/cancellation, Playground, hardware telemetry, Wake-on-LAN, Docker deployment and automated CI tests.
+Реализованы следующие основные маршруты:
 
-System-level Ollama environment tuning (Flash Attention, KV cache, process restart policy), arbitrary Modelfile editing, resumable downloads, automated Agent upgrades, backup/restore and the full hardware-bound end-to-end suite remain follow-up work. See docs/testing.md for the distinction between automated and infrastructure-dependent verification.
+- \`GET /v1/models\` — список доступных через Gateway моделей. Возвращается только активная модель.
+- \`GET /v1/models/{id}\` — сведения об активной модели.
+- \`POST /v1/chat/completions\` — текстовый Chat Completions API с потоковой и обычной выдачей, включая вызовы функций (tool calls).
+- \`POST /v1/completions\` — адаптер для устаревшего Completion API.
+
+Одновременно система обслуживает одну активную модель. Переключение выполняется из панели управления. Запросы к другой, неактивной модели отклоняются с HTTP 409. Если вычислительный узел недоступен, Gateway возвращает HTTP 503.
+
+## Возможности текущей версии
+
+Реализованный MVP включает:
+
+- вход администратора и смену пароля;
+- создание, временное отключение и отзыв API-токенов;
+- один активный экземпляр модели и последовательное выполнение операций с генерацией;
+- синхронизацию списка моделей Ollama, активацию, выгрузку и удаление моделей;
+- импорт GGUF из Hugging Face, по прямой HTTP/HTTPS-ссылке, из разрешённого каталога Windows-ПК или через загрузку файла из браузера;
+- фоновые задания импорта с отображением прогресса и возможностью отмены;
+- параметры Modelfile при импорте, включая генерационные параметры и системный промпт;
+- текстовый Playground с сохранением диалога отдельно для каждой модели;
+- мониторинг состояния Windows-ПК, Ollama, CPU, оперативной памяти и доступной телеметрии GPU;
+- ручное пробуждение ПК через Wake-on-LAN;
+- Docker-развёртывание на Ubuntu и конфигурацию Nginx;
+- автоматические Backend- и Agent-тесты, frontend unit-тесты, Playwright E2E и production-сборку в GitHub Actions.
+
+## Важные ограничения
+
+Windows Agent по умолчанию устанавливается как задача Планировщика Windows, запускаемая **при входе пользователя в систему**. Поэтому после Wake-on-LAN компьютер может уже включиться, но панель продолжит показывать \`OFFLINE\`, пока пользователь не войдёт в Windows и задача Agent не запустится. Для полностью автономной работы без интерактивного входа потребуется отдельно настроить запуск Agent и Ollama при старте системы; особенности описаны в [docs/windows-agent.md](docs/windows-agent.md).
+
+Успешный GitHub Actions CI подтверждает прохождение автоматических проверок кода, но сам по себе не доказывает работу с реальной видеокартой, установленной на Windows Ollama, внешним DNS/TLS, сетевым соединением между конкретными машинами, Wake-on-LAN или OpenCode в пользовательской конфигурации. Эти сценарии требуют проверки на целевой инфраструктуре.
+
+В следующих итерациях остаются: настройка системных параметров Ollama и процесса её запуска, редактирование произвольного Modelfile, возобновляемые загрузки, автоматическое обновление Agent, резервное копирование и восстановление, а также расширенный аппаратный end-to-end набор проверок. См. [docs/testing.md](docs/testing.md).
