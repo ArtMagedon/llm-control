@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -177,3 +179,36 @@ def test_login_rate_limit_uses_forwarded_client_ip(client):
         json={"username": "admin", "password": "wrong"},
     )
     assert another_client.status_code == 401
+
+
+
+def test_api_token_expiry_is_enforced(client):
+    login(client)
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    created = client.post(
+        "/api/tokens",
+        json={"name": "temporary-token", "expires_at": expires_at},
+    )
+    assert created.status_code == 200
+    token = created.json()["token"]
+
+    expired_at = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    with db.connect() as connection:
+        connection.execute(
+            "UPDATE api_tokens SET expires_at=? WHERE id=?",
+            (expired_at, created.json()["id"]),
+        )
+
+    response = client.get("/v1/models", headers={"Authorization": "Bearer " + token})
+    assert response.status_code == 401
+    assert response.json()["detail"] == "API token expired"
+
+
+def test_api_token_creation_rejects_expiry_in_the_past(client):
+    login(client)
+    expires_at = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    response = client.post(
+        "/api/tokens",
+        json={"name": "already-expired", "expires_at": expires_at},
+    )
+    assert response.status_code == 422
