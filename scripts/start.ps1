@@ -29,6 +29,7 @@ DATABASE_PATH=/data/llm-control.db
 UPLOADS_PATH=/data/uploads
 MAX_UPLOAD_BYTES=21474836480
 DEFAULT_CONTEXT_SIZE=8192
+FORWARDED_ALLOW_IPS=127.0.0.1
 COOKIE_SECURE=false
 "@
     Set-Content -Path ".env" -Value $envContent -Encoding ASCII
