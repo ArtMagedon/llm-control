@@ -119,9 +119,7 @@ async def health() -> dict[str, str]:
 async def login(data: LoginRequest, request: Request) -> JSONResponse:
     require_same_origin(request)
     # Use the direct client address; the service is bound to the local machine by default.
-    client_ip = request.headers.get("x-real-ip") or (
-        request.client.host if request.client else "unknown"
-    )
+    client_ip = request.client.host if request.client else "unknown"
     now = asyncio.get_running_loop().time()
     attempts = [stamp for stamp in login_failures.get(client_ip, []) if now - stamp < 900]
     login_failures[client_ip] = attempts

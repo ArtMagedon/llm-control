@@ -21,6 +21,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "cookie_secure", False)
     monkeypatch.setattr(settings, "session_ttl_seconds", 3600)
     db.path = str(tmp_path / "test.db")
+    main.login_failures.clear()
     with TestClient(app) as test_client:
         yield test_client
 
@@ -163,15 +164,17 @@ def test_password_can_be_changed(client):
 
 
 def test_login_rate_limit_is_applied_to_local_client(client):
-    for _ in range(5):
+    for index in range(5):
         response = client.post(
             "/api/auth/login",
+            headers={"X-Real-IP": f"203.0.113.{index + 1}"},
             json={"username": "admin", "password": "wrong"},
         )
         assert response.status_code == 401
 
     blocked = client.post(
         "/api/auth/login",
+        headers={"X-Real-IP": "198.51.100.99"},
         json={"username": "admin", "password": "wrong"},
     )
     assert blocked.status_code == 429
