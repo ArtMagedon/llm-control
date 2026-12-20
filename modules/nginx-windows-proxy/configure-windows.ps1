@@ -45,23 +45,36 @@ if (-not (Test-Path $envPath)) {
     throw "Файл .env не найден. Сначала запустите .\scripts\start.ps1, чтобы создать конфигурацию."
 }
 
-$lines = @(Get-Content -Path $envPath)
-$setting = "FORWARDED_ALLOW_IPS=$UvicornProxyPeerIP"
-$found = $false
-$updated = foreach ($line in $lines) {
-    if ($line -match "^\s*FORWARDED_ALLOW_IPS=") {
-        if (-not $found) {
-            $found = $true
-            $setting
+function Set-EnvSetting {
+    param(
+        [string[]]$Lines,
+        [string]$Name,
+        [string]$Value
+    )
+
+    $result = New-Object System.Collections.Generic.List[string]
+    $found = $false
+    $pattern = "^\s*" + [regex]::Escape($Name) + "="
+    foreach ($line in $Lines) {
+        if ($line -match $pattern) {
+            if (-not $found) {
+                $result.Add("$Name=$Value")
+                $found = $true
+            }
+        } else {
+            $result.Add($line)
         }
-    } else {
-        $line
     }
+    if (-not $found) {
+        $result.Add("$Name=$Value")
+    }
+    return $result.ToArray()
 }
-if (-not $found) {
-    $updated += $setting
-}
-Set-Content -Path $envPath -Value $updated -Encoding ASCII
+
+$lines = @(Get-Content -Path $envPath)
+$lines = Set-EnvSetting -Lines $lines -Name "FORWARDED_ALLOW_IPS" -Value $UvicornProxyPeerIP
+$lines = Set-EnvSetting -Lines $lines -Name "COOKIE_SECURE" -Value "true"
+Set-Content -Path $envPath -Value $lines -Encoding ASCII
 
 $ruleName = "LLM Control - Nginx reverse proxy"
 Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue |
