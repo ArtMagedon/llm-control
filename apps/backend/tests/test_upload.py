@@ -1,3 +1,4 @@
+import json
 import time
 
 from app import main
@@ -12,6 +13,8 @@ class FakeImportAgent:
         assert payload["name"] == "sample-model:latest"
         assert payload["filename"] == "sample.gguf"
         assert len(payload["sha256"]) == 64
+        assert payload["options"]["parameters"]["num_ctx"] == 8192
+        assert payload["options"]["system"] == "Be concise"
         return {"ok": True, "name": payload["name"]}
 
 
@@ -24,7 +27,10 @@ def test_browser_upload_reads_model_name_from_multipart_form(client, monkeypatch
 
     response = client.post(
         "/api/models/import/upload",
-        data={"name": "sample-model:latest"},
+        data={
+            "name": "sample-model:latest",
+            "options": json.dumps({"parameters": {"num_ctx": 8192}, "system": "Be concise"}),
+        },
         files={"file": ("sample.gguf", b"GGUF" + b"\x00" * 2048, "application/octet-stream")},
     )
 

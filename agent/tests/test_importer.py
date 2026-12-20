@@ -21,3 +21,22 @@ def test_modelfile_escapes_system_payload(tmp_path):
         {"system": 'Use """ carefully'},
     )
     assert 'SYSTEM """' in content
+
+
+
+def test_modelfile_rejects_invalid_generation_values(tmp_path):
+    import pytest
+    with pytest.raises(ValueError):
+        ModelImporter.make_modelfile(
+            tmp_path / "model.gguf",
+            {"parameters": {"num_ctx": 0}},
+        )
+
+
+def test_modelfile_rejects_unknown_parameters(tmp_path):
+    import pytest
+    with pytest.raises(ValueError):
+        ModelImporter.make_modelfile(
+            tmp_path / "model.gguf",
+            {"parameters": {"num_gpu": 99}},
+        )

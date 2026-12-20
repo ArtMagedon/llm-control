@@ -159,6 +159,14 @@ function ImportModal({ onClose, onDone, onError }: { onClose: () => void; onDone
   const [browsePath, setBrowsePath] = useState(""), [browse, setBrowse] = useState<any>(null), [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [progress, setProgress] = useState("");
   const [jobId, setJobId] = useState("");
+  const [parameters, setParameters] = useState({
+    num_ctx: 8192, temperature: 0.7, top_p: 0.9, top_k: 40, repeat_penalty: 1.1
+  });
+  const [systemPrompt, setSystemPrompt] = useState("");
+  const importOptions = {
+    parameters,
+    ...(systemPrompt.trim() ? { system: systemPrompt.trim() } : {})
+  };
   async function waitForImport(jobId: string) {
     for (let attempt = 0; attempt < 1800; attempt++) {
       const job = await api<any>("/api/models/import/jobs/" + jobId);
@@ -187,16 +195,16 @@ function ImportModal({ onClose, onDone, onError }: { onClose: () => void; onDone
     event.preventDefault(); setBusy(true); setError("");
     try {
       let job: { job_id: string };
-      if (mode === "url") job = await api<{ job_id: string }>("/api/models/import/url", { method: "POST", body: jsonBody({ url, name, hf_token: hfToken || null }) });
+      if (mode === "url") job = await api<{ job_id: string }>("/api/models/import/url", { method: "POST", body: jsonBody({ url, name, hf_token: hfToken || null, options: importOptions }) });
       else if (mode === "hf") {
         const parts = url.replace(/\/$/, "").split("/"), owner = parts[parts.length - 2], repo = parts[parts.length - 1];
         const encoded = selected.split("/").map(encodeURIComponent).join("/");
         const direct = "https://huggingface.co/" + owner + "/" + repo + "/resolve/main/" + encoded;
-        job = await api<{ job_id: string }>("/api/models/import/url", { method: "POST", body: jsonBody({ url: direct, name, hf_token: hfToken || null }) });
-      } else if (mode === "local") job = await api<{ job_id: string }>("/api/models/import/local", { method: "POST", body: jsonBody({ path: selected, name }) });
+        job = await api<{ job_id: string }>("/api/models/import/url", { method: "POST", body: jsonBody({ url: direct, name, hf_token: hfToken || null, options: importOptions }) });
+      } else if (mode === "local") job = await api<{ job_id: string }>("/api/models/import/local", { method: "POST", body: jsonBody({ path: selected, name, options: importOptions }) });
       else {
         if (!file) throw new Error("Choose a GGUF file");
-        const form = new FormData(); form.append("file", file); form.append("name", name);
+        const form = new FormData(); form.append("file", file); form.append("name", name); form.append("options", JSON.stringify(importOptions));
         job = await api<{ job_id: string }>("/api/models/import/upload", { method: "POST", body: form });
       }
       setJobId(job.job_id);
@@ -229,6 +237,18 @@ function ImportModal({ onClose, onDone, onError }: { onClose: () => void; onDone
     {mode === "local" && <><div className="browser-toolbar"><span className="muted">Windows PC file browser</span><button type="button" className="secondary small-button" onClick={() => browseDirectory("")}>Browse</button>{browse?.parent && <button type="button" className="secondary small-button" onClick={() => browseDirectory(browse.parent)}>Up</button>}</div>{browse && <div className="file-browser"><div className="muted path-label">{browse.path}</div>{browse.entries.map((entry: any) => <button type="button" key={entry.path} className={"file-entry " + (selected === entry.path ? "selected" : "")} onClick={() => entry.is_directory ? browseDirectory(entry.path) : setSelected(entry.path)}><span>{entry.is_directory ? "▸" : "GGUF"}</span><span>{entry.name}</span><small>{entry.size ? formatBytes(entry.size) : ""}</small></button>)}</div>}<p className="muted">The Agent can browse only configured import directories.</p></>}
     {mode === "upload" && <label>GGUF file<input type="file" accept=".gguf" onChange={e => setFile(e.target.files?.[0] || null)} required /><small className="muted">The browser uploads the file to the control server, then the Agent transfers it to the compute PC.</small></label>}
     <label>Model name<input value={name} onChange={e => setName(e.target.value)} placeholder="qwen-local:latest" required pattern="[A-Za-z0-9._:-]+" /></label>
+    <details className="import-options">
+      <summary>Modelfile parameters</summary>
+      <div className="settings-grid">
+        {Object.entries(parameters).map(([key, value]) => <label key={key}>{key}
+          <input type="number" min="0" step={key === "num_ctx" || key === "top_k" ? "1" : "0.05"}
+            value={value}
+            onChange={event => setParameters(current => ({ ...current, [key]: Number(event.target.value) }))} />
+        </label>)}
+      </div>
+      <label>System prompt<textarea rows={3} value={systemPrompt} onChange={event => setSystemPrompt(event.target.value)} placeholder="Optional instructions applied when creating the model" /></label>
+      <p className="muted">Values are embedded in the generated Modelfile. The Agent validates supported parameters and numeric ranges before model creation.</p>
+    </details>
     {error && <ErrorNotice message={error} />}
     {progress && <p className="muted">{progress}</p>}
     <div className="modal-actions"><button type="button" className="secondary" onClick={cancelImport}>{jobId ? "Cancel import" : "Close"}</button><button className="primary" disabled={busy || !name || (mode === "hf" && !selected) || (mode === "local" && !selected)}>{busy ? "Importing…" : "Import model"}</button></div>

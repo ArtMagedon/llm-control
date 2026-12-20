@@ -87,10 +87,22 @@ class ModelImporter:
     def make_modelfile(path: Path, options: dict | None = None) -> str:
         options = options or {}
         lines = [f"FROM {path.as_posix()}"]
-        allowed = {"temperature", "top_p", "top_k", "num_ctx", "num_predict", "repeat_penalty", "seed"}
-        for key, value in options.get("parameters", {}).items():
-            if key in allowed and isinstance(value, (str, int, float)):
-                lines.append(f"PARAMETER {key} {value}")
+        bounds = {
+            "temperature": (0, 2), "top_p": (0, 1), "top_k": (1, 1000),
+            "num_ctx": (1, 262144), "num_predict": (1, 262144),
+            "repeat_penalty": (0, 10), "seed": (0, 2147483647),
+        }
+        parameters = options.get("parameters", {})
+        if not isinstance(parameters, dict):
+            raise ValueError("Modelfile parameters must be an object")
+        unknown = set(parameters) - set(bounds)
+        if unknown:
+            raise ValueError("Unsupported Modelfile parameters: " + ", ".join(sorted(unknown)))
+        for key, value in parameters.items():
+            minimum, maximum = bounds[key]
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not minimum <= value <= maximum:
+                raise ValueError(f"Invalid value for Modelfile parameter {key}")
+            lines.append(f"PARAMETER {key} {value}")
         system = options.get("system")
         if isinstance(system, str) and system.strip():
             escaped = system.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
@@ -112,7 +124,7 @@ class ModelImporter:
         return {"name": name, "modelfile": modelfile, "result": last}
 
     async def import_url(self, url: str, name: str, hf_token: str | None = None,
-                         progress=None) -> dict:
+                         options: dict | None = None, progress=None) -> dict:
         destination = self.config.staging_dir / f"import-{hashlib.sha256(url.encode()).hexdigest()[:16]}.gguf"
         try:
             host = (urlparse(url).hostname or "").lower()
@@ -123,7 +135,7 @@ class ModelImporter:
             with destination.open("rb") as source:
                 if source.read(4) != b"GGUF":
                     raise ValueError("Downloaded file does not have a GGUF header")
-            result = await self.create_model(destination, name, progress=progress)
+            result = await self.create_model(destination, name, options, progress)
             return {"size": size, "sha256": sha, **result}
         finally:
             destination.unlink(missing_ok=True)
@@ -139,7 +151,8 @@ class ModelImporter:
         return await self.create_model(source, name, options, progress)
 
     async def import_transfer(self, url: str, name: str, token: str,
-                              expected_sha256: str | None = None, progress=None) -> dict:
+                              expected_sha256: str | None = None,
+                              options: dict | None = None, progress=None) -> dict:
         destination = self.config.staging_dir / f"upload-{hashlib.sha256(url.encode()).hexdigest()[:16]}.gguf"
         try:
             size, sha = await self._download(url, destination, token, progress)
@@ -150,7 +163,7 @@ class ModelImporter:
             with destination.open("rb") as source:
                 if source.read(4) != b"GGUF":
                     raise ValueError("Uploaded file does not have a GGUF header")
-            result = await self.create_model(destination, name, progress=progress)
+            result = await self.create_model(destination, name, options, progress)
             return {"size": size, "sha256": sha, **result}
         finally:
             destination.unlink(missing_ok=True)

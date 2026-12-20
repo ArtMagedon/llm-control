@@ -76,7 +76,8 @@ class Agent:
                 elif command == "model.import.url":
                     result = await self.importer.import_url(
                         payload["url"], payload["name"], payload.get("hf_token"),
-                        lambda data: self.progress(websocket, request_id, data),
+                        options=payload.get("options"),
+                        progress=lambda data: self.progress(websocket, request_id, data),
                     )
                 elif command == "model.import.local":
                     result = await self.importer.import_local(
@@ -87,6 +88,7 @@ class Agent:
                     result = await self.importer.import_transfer(
                         payload["transfer_url"], payload["name"], self.config.token,
                         expected_sha256=payload.get("sha256"),
+                        options=payload.get("options"),
                         progress=lambda data: self.progress(websocket, request_id, data),
                     )
                 elif command == "fs.list":

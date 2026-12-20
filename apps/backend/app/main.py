@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from .agent import AgentCommandError, NodeUnavailable, agent_manager
 from .config import settings
 from .database import db, utc_now
-from .schemas import ActivateRequest, HuggingFaceFilesRequest, LoginRequest, TokenCreateRequest, UrlImportRequest
+from .schemas import ActivateRequest, HuggingFaceFilesRequest, LoginRequest, ModelImportOptions, TokenCreateRequest, UrlImportRequest
 from .security import bootstrap_admin, create_session, digest, hash_password, require_admin, require_api_token, revoke_session, verify_password
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -362,7 +362,7 @@ async def import_url(data: UrlImportRequest, _: dict = Depends(require_admin)) -
         raise HTTPException(status_code=503, detail="Compute node is offline")
     job_id = start_import_job(
         "url", "model.import.url",
-        {"url": data.url, "name": data.name, "hf_token": data.hf_token},
+        {"url": data.url, "name": data.name, "hf_token": data.hf_token, "options": data.options.model_dump(exclude_none=True)},
     )
     return {"job_id": job_id, "status": "queued"}
 
@@ -416,11 +416,16 @@ async def import_local_model(payload: dict, _: dict = Depends(require_admin)) ->
 
 
 @app.post("/api/models/import/upload", status_code=202)
-async def upload_model(file: UploadFile = File(...), name: str = Form(""), _: dict = Depends(require_admin)) -> dict:
+async def upload_model(file: UploadFile = File(...), name: str = Form(""), options: str = Form("{}"),
+                       _: dict = Depends(require_admin)) -> dict:
     if not agent_manager.online:
         raise HTTPException(status_code=503, detail="Compute node is offline")
     if not name.strip():
         raise HTTPException(status_code=422, detail="Model name is required")
+    try:
+        import_options = ModelImportOptions.model_validate_json(options).model_dump(exclude_none=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid Modelfile options") from exc
     suffix = Path(file.filename or "").suffix.lower()
     if suffix != ".gguf":
         raise HTTPException(status_code=415, detail="Only .gguf files are supported")
@@ -440,7 +445,7 @@ async def upload_model(file: UploadFile = File(...), name: str = Form(""), _: di
         transfer_url = f"{settings.public_base_url.rstrip('/')}/internal/transfers/{transfer_id}"
         job_id = start_import_job(
             "upload", "model.import.transfer",
-            {"transfer_url": transfer_url, "name": name.strip(), "filename": file.filename, "size": size, "sha256": checksum.hexdigest()},
+            {"transfer_url": transfer_url, "name": name.strip(), "filename": file.filename, "size": size, "sha256": checksum.hexdigest(), "options": import_options},
             transfer_id=transfer_id, cleanup_path=destination,
         )
         await file.close()
@@ -699,6 +704,12 @@ async def ollama_stream(model: str, data: ChatRequest) -> AsyncIterator[str]:
             ollama_chat_payload(model, data),
             settings.generation_timeout_seconds,
         ):
+            if part.get("done"):
+                yield "data: " + json.dumps({
+                    "id": completion_id, "object": "chat.completion.chunk", "created": created,
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if has_tool_calls else "stop"}],
+                }) + "\n\n"
+                continue
             message = part.get("message") or {}
             delta: dict[str, Any] = {}
             content = message.get("content", "")
@@ -724,11 +735,6 @@ async def ollama_stream(model: str, data: ChatRequest) -> AsyncIterator[str]:
                     "id": completion_id, "object": "chat.completion.chunk", "created": created,
                     "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": None}],
                 }, ensure_ascii=False) + "\n\n"
-            if part.get("done"):
-                yield "data: " + json.dumps({
-                    "id": completion_id, "object": "chat.completion.chunk", "created": created,
-                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if has_tool_calls else "stop"}],
-                }) + "\n\n"
     yield "data: [DONE]\n\n"
 
 
