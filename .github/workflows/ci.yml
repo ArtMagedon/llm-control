@@ -52,9 +52,15 @@ jobs:
       - name: Install dependencies
         working-directory: apps/frontend
         run: npm install
-      - name: Test
+      - name: Unit tests
         working-directory: apps/frontend
         run: npm test
+      - name: Install Playwright browser
+        working-directory: apps/frontend
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        working-directory: apps/frontend
+        run: npm run test:e2e
       - name: Build
         working-directory: apps/frontend
         run: npm run build
