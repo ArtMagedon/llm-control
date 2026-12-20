@@ -91,7 +91,7 @@ http://<IP-АДРЕС-WINDOWS-ПК>:8081/v1
 - POST /v1/chat/completions — потоковый и обычный Chat Completions, включая tool calls.
 - POST /v1/completions — адаптер текстового Completion API.
 
-Инструкция по подключению: [docs/opencode.md](docs/opencode.md).
+Инструкция по подключению: [docs/opencode.md](docs/opencode.md). При использовании серверного Nginx-модуля вместо LAN-адреса Windows можно указывать публичный HTTPS endpoint.
 
 ## Управление
 
