@@ -117,7 +117,11 @@ async def login(data: LoginRequest, request: Request) -> JSONResponse:
     origin = request.headers.get("origin")
     if origin and origin.rstrip("/") != settings.public_base_url.rstrip("/"):
         raise HTTPException(status_code=403, detail="Invalid request origin")
-    client_ip = request.client.host if request.client else "unknown"
+    # Nginx overwrites X-Real-IP with the actual remote address. The Backend
+    # listens on loopback only, so this header is supplied by our trusted proxy.
+    client_ip = request.headers.get("x-real-ip") or (
+        request.client.host if request.client else "unknown"
+    )
     now = asyncio.get_running_loop().time()
     attempts = [stamp for stamp in login_failures.get(client_ip, []) if now - stamp < 900]
     login_failures[client_ip] = attempts

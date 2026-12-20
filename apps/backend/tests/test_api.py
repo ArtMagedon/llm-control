@@ -150,3 +150,30 @@ def test_password_can_be_changed(client):
         "password": "different-long-password-123",
     })
     assert login_response.status_code == 200
+
+
+
+def test_login_rate_limit_uses_forwarded_client_ip(client):
+    first_ip = "203.0.113.41"
+    second_ip = "198.51.100.27"
+    for _ in range(5):
+        response = client.post(
+            "/api/auth/login",
+            headers={"X-Real-IP": first_ip},
+            json={"username": "admin", "password": "wrong"},
+        )
+        assert response.status_code == 401
+
+    blocked = client.post(
+        "/api/auth/login",
+        headers={"X-Real-IP": first_ip},
+        json={"username": "admin", "password": "wrong"},
+    )
+    assert blocked.status_code == 429
+
+    another_client = client.post(
+        "/api/auth/login",
+        headers={"X-Real-IP": second_ip},
+        json={"username": "admin", "password": "wrong"},
+    )
+    assert another_client.status_code == 401
