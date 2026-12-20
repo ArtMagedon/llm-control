@@ -36,7 +36,7 @@ class OllamaClient:
             if current:
                 await self.json(
                     "POST", "/api/generate",
-                    {"model": current, "prompt": "", "keep_alive": 0},
+                    {"model": current, "prompt": "", "keep_alive": 0, "stream": False},
                 )
                 unloaded.append(current)
         return {"unloaded": unloaded}
@@ -52,7 +52,7 @@ class OllamaClient:
                 )
         await self.json(
             "POST", "/api/generate",
-            {"model": model, "prompt": "", "keep_alive": "5m"},
+            {"model": model, "prompt": "", "keep_alive": "5m", "stream": False},
         )
         return {"active_model": model, "loaded_models": await self.ps()}
 

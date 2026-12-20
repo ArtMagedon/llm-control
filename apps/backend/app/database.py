@@ -188,9 +188,6 @@ class Database:
         return [dict(row) for row in rows]
 
 
-db = Database(settings.database_path)
-
-
     def create_import_job(self, job_id: str, kind: str) -> None:
         now = utc_now()
         with self.connect() as db:
@@ -251,3 +248,7 @@ db = Database(settings.database_path)
         with self.connect() as db:
             cursor = db.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
         return cursor.rowcount > 0
+
+
+
+db = Database(settings.database_path)
