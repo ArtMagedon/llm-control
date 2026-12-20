@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -416,7 +416,7 @@ async def import_local_model(payload: dict, _: dict = Depends(require_admin)) ->
 
 
 @app.post("/api/models/import/upload", status_code=202)
-async def upload_model(file: UploadFile = File(...), name: str = "", _: dict = Depends(require_admin)) -> dict:
+async def upload_model(file: UploadFile = File(...), name: str = Form(""), _: dict = Depends(require_admin)) -> dict:
     if not agent_manager.online:
         raise HTTPException(status_code=503, detail="Compute node is offline")
     if not name.strip():
