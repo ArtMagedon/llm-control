@@ -22,9 +22,10 @@ class OllamaClient:
 
     async def json(self, method: str, path: str, payload: dict | None = None,
                    timeout: httpx.Timeout | float | None = None) -> dict[str, Any]:
-        response = await self.client.request(
-            method, self.base_url + path, json=payload, timeout=timeout
-        )
+        request_options: dict[str, Any] = {"json": payload}
+        if timeout is not None:
+            request_options["timeout"] = timeout
+        response = await self.client.request(method, self.base_url + path, **request_options)
         response.raise_for_status()
         return response.json()
 

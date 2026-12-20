@@ -73,3 +73,29 @@ async def test_chat_stream_has_no_short_read_timeout():
     assert parts == [{"message": {"content": "ok"}, "done": True}]
     assert captured["connect"] == 5.0
     assert captured["read"] is None
+
+
+
+@pytest.mark.asyncio
+async def test_json_without_override_uses_default_timeout():
+    captured = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(request.extensions["timeout"])
+        return httpx.Response(200, json={"ok": True})
+
+    client = OllamaClient("http://ollama.test")
+    await client.close()
+    client.client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        timeout=client.request_timeout,
+        trust_env=False,
+    )
+    try:
+        result = await client.json("GET", "/api/version")
+    finally:
+        await client.close()
+
+    assert result == {"ok": True}
+    assert captured["connect"] == 5.0
+    assert captured["read"] == 60.0
