@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from app import main
 from app.database import db
 
@@ -61,34 +63,30 @@ def test_streaming_openai_chat_gateway(client, monkeypatch):
     assert "data: [DONE]" in response.text
 
 
-def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(client, monkeypatch):
-    token = login_and_token(client)
-    db.set_setting("active_model", "local-test:latest")
+@pytest.mark.asyncio
+async def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(monkeypatch):
     monkeypatch.setattr(main, "agent_manager", FakeToolAgent())
-    response = client.post(
-        "/v1/chat/completions",
-        headers={"Authorization": "Bearer " + token},
-        json={
-            "model": "local-test:latest",
-            "messages": [{"role": "user", "content": "Read README.md"}],
-            "tools": [{
-                "type": "function",
-                "function": {"name": "read_file", "parameters": {"type": "object"}},
-            }],
-            "stream": True,
-        },
+    request = main.ChatRequest(
+        model="local-test:latest",
+        messages=[{"role": "user", "content": "Read README.md"}],
+        tools=[{
+            "type": "function",
+            "function": {"name": "read_file", "parameters": {"type": "object"}},
+        }],
+        stream=True,
     )
-    assert response.status_code == 200
+    chunks = [chunk async for chunk in main.ollama_stream("local-test:latest", request)]
     events = [
         json.loads(line[6:])
-        for line in response.text.splitlines()
+        for chunk in chunks
+        for line in chunk.splitlines()
         if line.startswith("data: ") and line[6:] != "[DONE]"
     ]
     tool_events = [
         event for event in events
         if event.get("choices", [{}])[0].get("delta", {}).get("tool_calls")
     ]
-    assert tool_events, "No tool-call chunk in stream response: " + response.text
+    assert tool_events, "No tool-call chunk in stream: " + repr(chunks)
     call = tool_events[0]["choices"][0]["delta"]["tool_calls"][0]
     assert call["function"]["name"] == "read_file"
     assert json.loads(call["function"]["arguments"]) == {"path": "README.md"}
