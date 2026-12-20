@@ -1,0 +1,64 @@
+# Управляемый модуль reverse proxy: LLM Control на Windows.
+# Этот файл устанавливается в /etc/nginx/sites-available/llm-control.
+
+upstream llm_control_windows {
+    server __WINDOWS_UPSTREAM__ max_fails=3 fail_timeout=10s;
+    keepalive 16;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __SERVER_NAME__;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name __SERVER_NAME__;
+
+    ssl_certificate __CERT_DIR__/fullchain.pem;
+    ssl_certificate_key __CERT_DIR__/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:LLMSSL:10m;
+
+    client_max_body_size 20g;
+
+    proxy_connect_timeout 15s;
+    proxy_send_timeout 1800s;
+    proxy_read_timeout 1800s;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options DENY always;
+
+    # Весь сайт и API передаются на Windows: /, /api/* и /v1/*.
+    # Путь запроса сохраняется; TLS завершается на Nginx.
+    location / {
+        proxy_pass http://llm_control_windows;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+
+        # Важно для SSE/потоковой генерации и больших GGUF-загрузок.
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+    }
+}

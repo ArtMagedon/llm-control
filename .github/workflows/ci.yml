@@ -56,5 +56,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Nginx module shell scripts
+        run: |
+          bash -n modules/nginx-windows-proxy/install.sh
+          bash -n modules/nginx-windows-proxy/rollback.sh
       - name: Build application image
         run: docker build --tag llm-control:ci .

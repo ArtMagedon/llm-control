@@ -72,7 +72,7 @@
 - Playground с потоковой генерацией и сохранением истории диалога.
 - OpenAI-совместимый API Gateway для OpenCode и других клиентов.
 
-Проект рассчитан на один локальный экземпляр Ollama и одну активную модель. Удалённый Compute Agent, WebSocket-транспорт, Wake-on-LAN, серверный Nginx и отдельный сервер больше не используются.
+Проект рассчитан на один локальный экземпляр Ollama и одну активную модель. Удалённый Compute Agent, WebSocket-транспорт и Wake-on-LAN больше не используются. Для сохранения публичного домена на отдельном Linux-сервере предусмотрен самостоятельный необязательный модуль [Nginx → Windows](modules/nginx-windows-proxy/README.md): он перенаправляет запросы сайта на Windows-ПК, где работают LLM Control и нативная Ollama.
 
 ## OpenAI-совместимый API
 
@@ -116,3 +116,4 @@ docker compose ps       # состояние контейнера
 - [Справочник API](docs/api.md)
 - [Безопасность](docs/security.md)
 - [Тестирование](docs/testing.md)
+- [Модуль Nginx → Windows](modules/nginx-windows-proxy/README.md)

@@ -80,3 +80,12 @@ Ollama в Windows по умолчанию слушает loopback 127.0.0.1:1143
 - Панель и Ollama должны работать на одном ПК; при остановке ПК оба сервиса становятся недоступны.
 - Контейнер не требует доступа к NVIDIA GPU: GPU использует нативная Ollama.
 - Веб-интерфейс рассчитан на доверенную локальную сеть, не на прямую публикацию в Интернет.
+
+## 8. Необязательный Nginx reverse proxy
+
+Локальный запуск не требует отдельного сервера. Если публичный домен уже обслуживается Nginx на Linux-сервере, модуль modules/nginx-windows-proxy может перенаправить весь virtual host на Windows-порт 8081. Nginx завершает HTTPS, а FastAPI, OpenAI Gateway, интерфейс и Ollama остаются на Windows.
+
+Nginx-сервер должен иметь приватный сетевой маршрут до Windows-ПК (LAN или VPN). Windows Defender Firewall разрешает TCP/8081 только с IP reverse proxy. Uvicorn принимает X-Forwarded-Proto и X-Forwarded-For только от адресов, перечисленных в FORWARDED_ALLOW_IPS. Не устанавливайте значение *.
+
+Подробная установка, проверка и откат описаны в modules/nginx-windows-proxy/README.md.
+
