@@ -699,12 +699,6 @@ async def ollama_stream(model: str, data: ChatRequest) -> AsyncIterator[str]:
             ollama_chat_payload(model, data),
             settings.generation_timeout_seconds,
         ):
-            if part.get("done"):
-                yield "data: " + json.dumps({
-                    "id": completion_id, "object": "chat.completion.chunk", "created": created,
-                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if has_tool_calls else "stop"}],
-                }) + "\n\n"
-                continue
             message = part.get("message") or {}
             delta: dict[str, Any] = {}
             content = message.get("content", "")
@@ -730,6 +724,11 @@ async def ollama_stream(model: str, data: ChatRequest) -> AsyncIterator[str]:
                     "id": completion_id, "object": "chat.completion.chunk", "created": created,
                     "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": None}],
                 }, ensure_ascii=False) + "\n\n"
+            if part.get("done"):
+                yield "data: " + json.dumps({
+                    "id": completion_id, "object": "chat.completion.chunk", "created": created,
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if has_tool_calls else "stop"}],
+                }) + "\n\n"
     yield "data: [DONE]\n\n"
 
 

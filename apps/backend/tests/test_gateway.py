@@ -1,3 +1,5 @@
+import json
+
 from app import main
 from app.database import db
 
@@ -14,13 +16,32 @@ class FakeAgent:
         yield {"done": True, "prompt_eval_count": 2, "eval_count": 1}
 
 
-def test_streaming_openai_chat_gateway(client, monkeypatch):
+class FakeToolAgent:
+    online = True
+    snapshot = {}
+
+    async def stream(self, command, payload, timeout=30):
+        assert command == "ollama.chat"
+        yield {
+            "message": {
+                "tool_calls": [
+                    {"function": {"name": "read_file", "arguments": {"path": "README.md"}}}
+                ]
+            },
+            "done": True,
+        }
+
+
+def login_and_token(client):
     client.post("/api/auth/login", json={
         "username": main.settings.admin_username,
         "password": main.settings.admin_password,
     })
-    created = client.post("/api/tokens", json={"name": "gateway-test"}).json()
-    token = created["token"]
+    return client.post("/api/tokens", json={"name": "gateway-test"}).json()["token"]
+
+
+def test_streaming_openai_chat_gateway(client, monkeypatch):
+    token = login_and_token(client)
     db.set_setting("active_model", "local-test:latest")
     monkeypatch.setattr(main, "agent_manager", FakeAgent())
     response = client.post(
@@ -36,15 +57,48 @@ def test_streaming_openai_chat_gateway(client, monkeypatch):
     assert response.status_code == 200
     assert "text/event-stream" in response.headers["content-type"]
     assert '"content": "Hello"' in response.text
+    assert '"finish_reason": "stop"' in response.text
     assert "data: [DONE]" in response.text
 
 
+def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(client, monkeypatch):
+    token = login_and_token(client)
+    db.set_setting("active_model", "local-test:latest")
+    monkeypatch.setattr(main, "agent_manager", FakeToolAgent())
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer " + token},
+        json={
+            "model": "local-test:latest",
+            "messages": [{"role": "user", "content": "Read README.md"}],
+            "tools": [{
+                "type": "function",
+                "function": {"name": "read_file", "parameters": {"type": "object"}},
+            }],
+            "stream": True,
+        },
+    )
+    assert response.status_code == 200
+    events = [
+        json.loads(line[6:])
+        for line in response.text.splitlines()
+        if line.startswith("data: ") and line[6:] != "[DONE]"
+    ]
+    tool_event = next(
+        event for event in events
+        if event.get("choices", [{}])[0].get("delta", {}).get("tool_calls")
+    )
+    call = tool_event["choices"][0]["delta"]["tool_calls"][0]
+    assert call["function"]["name"] == "read_file"
+    assert json.loads(call["function"]["arguments"]) == {"path": "README.md"}
+    assert any(
+        event.get("choices", [{}])[0].get("finish_reason") == "tool_calls"
+        for event in events
+    )
+
+
 def test_non_streaming_openai_chat_gateway(client, monkeypatch):
-    client.post("/api/auth/login", json={
-        "username": main.settings.admin_username,
-        "password": main.settings.admin_password,
-    })
-    token = client.post("/api/tokens", json={"name": "gateway-test"}).json()["token"]
+    token = login_and_token(client)
     db.set_setting("active_model", "local-test:latest")
     monkeypatch.setattr(main, "agent_manager", FakeAgent())
     response = client.post(
