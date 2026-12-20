@@ -1,80 +1,96 @@
+
 # Подключение OpenCode
 
-Gateway реализует OpenAI Chat Completions API по адресу:
+LLM Control предоставляет OpenAI-совместимый Chat Completions API. Ollama остаётся на Windows-ПК, а OpenCode может работать на самом ПК или на другом устройстве в локальной сети.
 
-    https://llm.mikosmart.opik.net/v1
+Базовый адрес:
 
-Создайте API-токен в LLM Control → **API Tokens**. Полное значение токена отображается только один раз.
+~~~text
+http://<IP-АДРЕС-WINDOWS-ПК>:8080/v1
+~~~
 
-## Актуальный формат конфигурации OpenCode
+Для запуска OpenCode на том же Windows-ПК можно использовать http://127.0.0.1:8080/v1.
 
-В текущем формате OpenCode используется карта провайдеров верхнего уровня `providers` и встроенный runtime для OpenAI-совместимых API. Добавьте следующую конфигурацию в `opencode.json` или `opencode.jsonc`:
+## 1. Создать API-токен
 
-    {
-      "$schema": "https://opencode.ai/config.json",
-      "providers": {
-        "miko-llm": {
-          "name": "Miko LLM Control",
-          "env": ["LLM_CONTROL_API_KEY"],
-          "package": "@opencode/ai/providers/openai-compatible",
-          "settings": {
-            "baseURL": "https://llm.mikosmart.opik.net/v1",
-            "headerTimeout": 60000,
-            "chunkTimeout": 1800000
-          },
-          "discovery": {
-            "format": "openai"
-          }
-        }
+Откройте LLM Control → **API tokens** → **Create API token**. Скопируйте полное значение: после закрытия диалога оно больше не показывается. Токен можно ограничить сроком действия, временно отключить или отозвать.
+
+## 2. Настроить провайдера OpenCode
+
+В текущем формате конфигурации OpenCode добавьте провайдера в opencode.json или opencode.jsonc. Замените IP-адрес Windows-ПК на свой:
+
+~~~json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "llm-control": {
+      "name": "LLM Control",
+      "env": ["LLM_CONTROL_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://192.168.1.11:8080/v1",
+        "headerTimeout": 60000,
+        "chunkTimeout": 1800000
+      },
+      "discovery": {
+        "format": "openai"
       }
     }
+  }
+}
+~~~
 
-Перед запуском OpenCode задайте переменную окружения `LLM_CONTROL_API_KEY` со значением токена, созданного в веб-интерфейсе.
-
-Linux/macOS:
-
-    export LLM_CONTROL_API_KEY='sk-your-token'
-    opencode
+Перед запуском OpenCode задайте переменную окружения с API-токеном.
 
 Windows PowerShell:
 
-    $env:LLM_CONTROL_API_KEY = "sk-your-token"
-    opencode
+~~~powershell
+$env:LLM_CONTROL_API_KEY = "sk-your-token"
+opencode
+~~~
 
-Для настольного приложения переменная окружения должна быть доступна процессу до его запуска. В качестве альтернативы используйте встроенное подключение пользовательского провайдера в OpenCode и укажите там токен.
+Linux:
 
-Время `headerTimeout` и `chunkTimeout` задаётся в миллисекундах. Значение `chunkTimeout` в примере — 30 минут; оно согласовано с максимальным временем длительной операции Backend и тайм-аутами Nginx. Если запросы прерываются из-за ожидания фрагментов ответа, проверьте настройки тайм-аутов OpenCode и серверной стороны.
+~~~bash
+export LLM_CONTROL_API_KEY='sk-your-token'
+opencode
+~~~
 
-Gateway возвращает в `GET /v1/models` только активную модель. В OpenCode выберите обнаруженную модель с префиксом провайдера, например:
+Переменная окружения должна быть доступна процессу OpenCode до его запуска. Для настольного приложения запускайте его из окружения, где переменная уже установлена, либо используйте предусмотренный OpenCode способ хранения секрета.
 
-    miko-llm/<model-id-from-v1-models>
+## 3. Выбрать модель
 
-Идентификатор модели должен точно совпадать с тегом Ollama. При переключении активной модели в LLM Control меняется результат `/v1/models`; OpenCode периодически обновляет список моделей пользовательского провайдера. Перезапустите OpenCode или обновите список моделей, если приложение продолжает показывать предыдущую модель.
+Gateway возвращает в GET /v1/models только активную модель. Сначала выберите и активируйте модель в LLM Control → **Models**, затем обновите список моделей в OpenCode.
 
-## Проверка подключения
+OpenCode может отображать модель с префиксом имени провайдера, например:
 
-Получите список доступных моделей:
+~~~text
+llm-control/qwen3:8b
+~~~
 
-    curl https://llm.mikosmart.opik.net/v1/models \
-      -H "Authorization: Bearer $LLM_CONTROL_API_KEY"
+Идентификатор после имени провайдера должен совпадать с тегом модели Ollama, возвращаемым через GET /v1/models.
 
-Затем отправьте тестовый запрос чата:
+## 4. Проверить подключение
 
-    curl https://llm.mikosmart.opik.net/v1/chat/completions \
-      -H "Authorization: Bearer $LLM_CONTROL_API_KEY" \
-      -H "Content-Type: application/json" \
-      -d '{
-        "model": "active",
-        "messages": [{"role": "user", "content": "Reply with OK"}],
-        "stream": true
-      }'
+PowerShell:
 
-В ответ должен прийти поток SSE, завершающийся строкой `data: [DONE]`. В Windows PowerShell используйте `curl.exe`, чтобы не вызвать одноимённый псевдоним PowerShell.
+~~~powershell
+$headers = @{ Authorization = "Bearer $env:LLM_CONTROL_API_KEY" }
+Invoke-RestMethod -Uri "http://192.168.1.11:8080/v1/models" -Headers $headers
+~~~
 
-## Примечания
+Проверка потокового чата через curl.exe:
 
-- В качестве базового адреса указывайте путь Gateway `/v1`, а не корень домена.
-- Не помещайте API-токен в репозиторий или общий файл конфигурации.
-- Gateway принимает запросы только к активной модели. Запрос к другой модели возвращает HTTP 409.
-- Если вычислительный ПК выключен, API возвращает HTTP 503, но веб-интерфейс остаётся доступным.
-- Вызовы инструментов передаются в Ollama через `/api/chat` с использованием формата OpenAI `tools` и `tool_calls`. Для работы этой функции выбранная модель должна поддерживать вызов инструментов.
+~~~powershell
+curl.exe http://192.168.1.11:8080/v1/chat/completions -H "Authorization: Bearer $env:LLM_CONTROL_API_KEY" -H "Content-Type: application/json" -d "{\"model\":\"active\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK\"}],\"stream\":true}"
+~~~
+
+Запрос должен вернуть поток SSE, который завершается строкой data: [DONE].
+
+## Ограничения
+
+- Использовать можно только выбранную активную модель. Запрос к другой модели возвращает HTTP 409.
+- Если Ollama недоступна на Windows-хосте, Gateway возвращает HTTP 503.
+- Для потоковых ответов используется SSE; увеличьте chunkTimeout, если клиент обрывает длительное ожидание фрагментов.
+- Передача tool calls зависит от поддержки инструментов конкретной моделью Ollama.
+- Не публикуйте API Gateway в Интернет без TLS, надлежащей аутентификации и дополнительных сетевых ограничений.
