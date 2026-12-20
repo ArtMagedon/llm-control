@@ -84,11 +84,12 @@ def test_streaming_tool_calls_are_emitted_from_final_ollama_chunk(client, monkey
         for line in response.text.splitlines()
         if line.startswith("data: ") and line[6:] != "[DONE]"
     ]
-    tool_event = next(
+    tool_events = [
         event for event in events
         if event.get("choices", [{}])[0].get("delta", {}).get("tool_calls")
-    )
-    call = tool_event["choices"][0]["delta"]["tool_calls"][0]
+    ]
+    assert tool_events, "No tool-call chunk in stream response: " + response.text
+    call = tool_events[0]["choices"][0]["delta"]["tool_calls"][0]
     assert call["function"]["name"] == "read_file"
     assert json.loads(call["function"]["arguments"]) == {"path": "README.md"}
     assert any(
