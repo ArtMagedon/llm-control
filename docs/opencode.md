@@ -6,10 +6,10 @@ LLM Control предоставляет OpenAI-совместимый Chat Comple
 Базовый адрес:
 
 ~~~text
-http://<IP-АДРЕС-WINDOWS-ПК>:8080/v1
+http://<IP-АДРЕС-WINDOWS-ПК>:8081/v1
 ~~~
 
-Для запуска OpenCode на том же Windows-ПК можно использовать http://127.0.0.1:8080/v1.
+Для запуска OpenCode на том же Windows-ПК можно использовать http://127.0.0.1:8081/v1.
 
 ## 1. Создать API-токен
 
@@ -28,7 +28,7 @@ http://<IP-АДРЕС-WINDOWS-ПК>:8080/v1
       "env": ["LLM_CONTROL_API_KEY"],
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
-        "baseURL": "http://192.168.1.11:8080/v1",
+        "baseURL": "http://192.168.1.11:8081/v1",
         "headerTimeout": 60000,
         "chunkTimeout": 1800000
       },
@@ -76,13 +76,13 @@ PowerShell:
 
 ~~~powershell
 $headers = @{ Authorization = "Bearer $env:LLM_CONTROL_API_KEY" }
-Invoke-RestMethod -Uri "http://192.168.1.11:8080/v1/models" -Headers $headers
+Invoke-RestMethod -Uri "http://192.168.1.11:8081/v1/models" -Headers $headers
 ~~~
 
 Проверка потокового чата через curl.exe:
 
 ~~~powershell
-curl.exe http://192.168.1.11:8080/v1/chat/completions -H "Authorization: Bearer $env:LLM_CONTROL_API_KEY" -H "Content-Type: application/json" -d "{\"model\":\"active\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK\"}],\"stream\":true}"
+curl.exe http://192.168.1.11:8081/v1/chat/completions -H "Authorization: Bearer $env:LLM_CONTROL_API_KEY" -H "Content-Type: application/json" -d "{\"model\":\"active\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK\"}],\"stream\":true}"
 ~~~
 
 Запрос должен вернуть поток SSE, который завершается строкой data: [DONE].

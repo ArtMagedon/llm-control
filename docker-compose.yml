@@ -15,7 +15,7 @@ services:
       DATABASE_PATH: /data/llm-control.db
       UPLOADS_PATH: /data/uploads
     ports:
-      - "8080:8000"
+      - "8081:8000"
     volumes:
       - llm_control_data:/data
     healthcheck:

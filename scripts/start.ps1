@@ -46,12 +46,12 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ""
-Write-Host "LLM Control запущен: http://localhost:8080" -ForegroundColor Green
+Write-Host "LLM Control запущен: http://localhost:8081" -ForegroundColor Green
 $lanAddresses = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -notmatch "^(127|169\.254)\." } |
     Select-Object -ExpandProperty IPAddress -Unique
 foreach ($address in $lanAddresses) {
-    Write-Host "Доступ из локальной сети: http://${address}:8080"
+    Write-Host "Доступ из локальной сети: http://${address}:8081"
 }
 Write-Host "Логин администратора: значение ADMIN_USERNAME в .env"
 Write-Host "Для просмотра журнала: docker compose logs -f"
