@@ -1,10 +1,12 @@
 name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -21,25 +23,12 @@ jobs:
         working-directory: apps/backend
         env:
           ADMIN_PASSWORD: ci-test-admin-password-long
-          AGENT_TOKEN: ci-test-agent-token-that-is-at-least-32-characters
           DATABASE_PATH: /tmp/llm-control-ci.db
+          UPLOADS_PATH: /tmp/llm-control-uploads
           COOKIE_SECURE: "false"
-          PUBLIC_BASE_URL: http://testserver
+          OLLAMA_BASE_URL: http://127.0.0.1:11434
         run: pytest -q
-  agent:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install dependencies
-        run: pip install -r agent/requirements-dev.txt
-      - name: Compile
-        run: python -m compileall -q agent
-      - name: Test
-        working-directory: agent
-        run: pytest -q
+
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -47,8 +36,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/frontend/package.json
       - name: Install dependencies
         working-directory: apps/frontend
         run: npm install
@@ -61,6 +48,13 @@ jobs:
       - name: End-to-end tests
         working-directory: apps/frontend
         run: npm run test:e2e
-      - name: Build
+      - name: Production build
         working-directory: apps/frontend
         run: npm run build
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build application image
+        run: docker build --tag llm-control:ci .
