@@ -82,7 +82,16 @@ Invoke-RestMethod -Uri "http://192.168.1.11:8081/v1/models" -Headers $headers
 Проверка потокового чата через curl.exe:
 
 ~~~powershell
-curl.exe http://192.168.1.11:8081/v1/chat/completions -H "Authorization: Bearer $env:LLM_CONTROL_API_KEY" -H "Content-Type: application/json" -d "{\"model\":\"active\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with OK\"}],\"stream\":true}"
+$payload = @{
+  model = "active"
+  messages = @(@{ role = "user"; content = "Reply with OK" })
+  stream = $true
+} | ConvertTo-Json -Depth 10 -Compress
+
+curl.exe "http://192.168.1.11:8081/v1/chat/completions" `
+  -H "Authorization: Bearer $env:LLM_CONTROL_API_KEY" `
+  -H "Content-Type: application/json" `
+  --data-binary $payload
 ~~~
 
 Запрос должен вернуть поток SSE, который завершается строкой data: [DONE].
