@@ -16,10 +16,10 @@ function ConvertTo-IPv4Address {
 
     $parsed = $null
     if (-not [System.Net.IPAddress]::TryParse($Value, [ref]$parsed)) {
-        throw "$Label должен быть IPv4-адресом."
+        throw "$Label must be an IPv4 address."
     }
     if ($parsed.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
-        throw "$Label должен быть IPv4-адресом."
+        throw "$Label must be an IPv4 address."
     }
     return $parsed.IPAddressToString
 }
@@ -34,7 +34,7 @@ if ([string]::IsNullOrWhiteSpace($UvicornProxyPeerIP)) {
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    throw "Запустите PowerShell от имени администратора."
+    throw "Run PowerShell as Administrator."
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -42,7 +42,7 @@ Set-Location $repoRoot
 $envPath = Join-Path $repoRoot ".env"
 
 if (-not (Test-Path $envPath)) {
-    throw "Файл .env не найден. Сначала запустите .\scripts\start.ps1, чтобы создать конфигурацию."
+    throw ".env was not found. Run .\scripts\start.ps1 first to create the configuration."
 }
 
 function Set-EnvSetting {
@@ -94,13 +94,13 @@ New-NetFirewallRule @ruleParameters | Out-Null
 
 docker compose up -d
 if ($LASTEXITCODE -ne 0) {
-    throw "Не удалось перезапустить LLM Control. Проверьте docker compose logs."
+    throw "Failed to restart LLM Control. Check docker compose logs."
 }
 
-Write-Host "Правило Windows Defender Firewall создано:" -ForegroundColor Green
-Write-Host "  TCP/$Port, источник $NginxServerIP, профиль Private"
-Write-Host "Uvicorn будет доверять proxy headers от: $UvicornProxyPeerIP"
+Write-Host "Windows Defender Firewall rule created:" -ForegroundColor Green
+Write-Host "  TCP/$Port, source $NginxServerIP, profile Private"
+Write-Host "Uvicorn will trust proxy headers from: $UvicornProxyPeerIP"
 if ($UvicornProxyPeerIP -ne $NginxServerIP) {
-    Write-Warning "Для Uvicorn задан IP Docker/Windows proxy peer, отличный от LAN-IP Nginx. Проверьте адрес фактического TCP-клиента в логах контейнера."
+    Write-Warning "The configured Uvicorn proxy peer IP differs from the Nginx LAN IP. Check the actual TCP client address in the container logs."
 }
-Write-Host "LLM Control перезапущен с обновлённым .env."
+Write-Host "LLM Control has been restarted with the updated .env file."
