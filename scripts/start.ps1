@@ -5,11 +5,11 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    throw "Docker CLI не найден. Установите и запустите Docker Desktop."
+    throw "Docker CLI not found. Install and start Docker Desktop."
 }
 docker compose version | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    throw "Команда 'docker compose' недоступна. Обновите Docker Desktop."
+    throw "The 'docker compose' command is unavailable. Update Docker Desktop."
 }
 
 if (-not (Test-Path ".env")) {
@@ -33,34 +33,34 @@ FORWARDED_ALLOW_IPS=127.0.0.1
 COOKIE_SECURE=false
 "@
     Set-Content -Path ".env" -Value $envContent -Encoding ASCII
-    Write-Host "Создан .env. Пароль администратора (сохраните его):" -ForegroundColor Yellow
+    Write-Host "Created .env. Administrator password (save it):" -ForegroundColor Yellow
     Write-Host $password -ForegroundColor Yellow
 }
 
 if (Select-String -Path ".env" -Pattern "^ADMIN_PASSWORD=CHANGE-ME" -Quiet) {
-    throw "В .env оставлен демонстрационный ADMIN_PASSWORD. Замените его на длинный случайный пароль."
+    throw "The example ADMIN_PASSWORD is still set in .env. Replace it with a long, random password."
 }
 
 docker compose up -d --build
 if ($LASTEXITCODE -ne 0) {
-    throw "Не удалось запустить LLM Control."
+    throw "Failed to start LLM Control."
 }
 
 Write-Host ""
-Write-Host "LLM Control запущен: http://localhost:8081" -ForegroundColor Green
+Write-Host "LLM Control is running: http://localhost:8081" -ForegroundColor Green
 $lanAddresses = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -notmatch "^(127|169\.254)\." } |
     Select-Object -ExpandProperty IPAddress -Unique
 foreach ($address in $lanAddresses) {
-    Write-Host "Доступ из локальной сети: http://${address}:8081"
+    Write-Host "Local network access: http://${address}:8081"
 }
-Write-Host "Логин администратора: значение ADMIN_USERNAME в .env"
-Write-Host "Для просмотра журнала: docker compose logs -f"
-Write-Host "Для остановки: .\scripts\stop.ps1"
+Write-Host "Administrator login: the ADMIN_USERNAME value in .env"
+Write-Host "View logs: docker compose logs -f"
+Write-Host "Stop the application: .\scripts\stop.ps1"
 
 try {
     $null = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/version" -TimeoutSec 3
-    Write-Host "Ollama доступна на Windows localhost." -ForegroundColor Green
+    Write-Host "Ollama is available on Windows localhost." -ForegroundColor Green
 } catch {
-    Write-Warning "Ollama не отвечает на localhost:11434. Для доступа контейнера настройте OLLAMA_HOST=0.0.0.0:11434 и перезапустите Ollama (см. docs/windows-local-setup.md)."
+    Write-Warning "Ollama is not responding on localhost:11434. To allow the container to connect, set OLLAMA_HOST=0.0.0.0:11434 and restart Ollama (see docs/windows-local-setup.md)."
 }
