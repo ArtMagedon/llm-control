@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 usage() {
-    echo "Использование: sudo $0 /etc/nginx/backups/llm-control-windows-proxy-..." >&2
+    echo "Usage: sudo $0 /etc/nginx/backups/llm-control-windows-proxy-..." >&2
 }
 
 if (($# != 1)); then
@@ -12,16 +12,16 @@ fi
 
 BACKUP_DIR="$1"
 if ((EUID != 0)); then
-    command -v sudo >/dev/null 2>&1 || { echo "Для отката нужны права root." >&2; exit 1; }
+    command -v sudo >/dev/null 2>&1 || { echo "Root privileges are required for rollback." >&2; exit 1; }
     exec sudo -E bash "$0" "$BACKUP_DIR"
 fi
 
 AVAILABLE="/etc/nginx/sites-available/llm-control"
 ENABLED="/etc/nginx/sites-enabled/llm-control"
 
-[[ -d "$BACKUP_DIR" ]] || { echo "Каталог резервной копии не найден: $BACKUP_DIR" >&2; exit 1; }
-command -v nginx >/dev/null 2>&1 || { echo "Nginx не установлен." >&2; exit 1; }
-command -v systemctl >/dev/null 2>&1 || { echo "systemctl не найден." >&2; exit 1; }
+[[ -d "$BACKUP_DIR" ]] || { echo "Backup directory not found: $BACKUP_DIR" >&2; exit 1; }
+command -v nginx >/dev/null 2>&1 || { echo "Nginx is not installed." >&2; exit 1; }
+command -v systemctl >/dev/null 2>&1 || { echo "systemctl was not found." >&2; exit 1; }
 
 CURRENT="$(mktemp -d /tmp/llm-control-nginx-rollback-XXXXXX)"
 if [[ -e "$AVAILABLE" || -L "$AVAILABLE" ]]; then
@@ -56,12 +56,12 @@ else
 fi
 
 if ! nginx -t; then
-    echo "Восстановленная конфигурация не прошла nginx -t. Возвращаю предыдущее состояние." >&2
+    echo "The restored configuration failed nginx -t. Reverting to the previous state." >&2
     restore_current
     nginx -t || true
     exit 1
 fi
 
 systemctl reload nginx
-echo "Старая конфигурация Nginx восстановлена из: $BACKUP_DIR"
-echo "Текущее состояние перед откатом сохранено в: $CURRENT"
+echo "The previous Nginx configuration has been restored from: $BACKUP_DIR"
+echo "The state before rollback was saved to: $CURRENT"
