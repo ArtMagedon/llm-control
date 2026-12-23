@@ -12,58 +12,58 @@ SKIP_UPSTREAM_CHECK=0
 
 usage() {
     cat <<'USAGE'
-Установка Nginx reverse proxy к LLM Control на Windows.
+Install an Nginx reverse proxy for LLM Control running on Windows.
 
-Использование:
-  sudo ./install.sh [параметры]
+Usage:
+  sudo ./install.sh [options]
 
-Параметры:
-  --windows-host HOST       IP/имя Windows-ПК (по умолчанию 192.168.1.11)
-  --windows-port PORT       Порт LLM Control (по умолчанию 8081)
-  --server-name DOMAIN     Публичное имя сайта (по умолчанию llm.mikosmart.opik.net)
-  --cert-dir PATH          Каталог Let's Encrypt (по умолчанию /etc/letsencrypt/live/DOMAIN)
-  --skip-upstream-check    Не проверять Windows /health перед установкой
-  -h, --help               Показать справку
+Options:
+  --windows-host HOST      Windows PC IP address or hostname (default: 192.168.1.11)
+  --windows-port PORT      LLM Control port (default: 8081)
+  --server-name DOMAIN     Public site hostname (default: llm.mikosmart.opik.net)
+  --cert-dir PATH          Let's Encrypt directory (default: /etc/letsencrypt/live/DOMAIN)
+  --skip-upstream-check    Skip the Windows /health check before installation
+  -h, --help               Show this help message
 
-Скрипт сохраняет текущую конфигурацию и выполняет nginx -t перед reload.
+The script backs up the current configuration and runs nginx -t before reloading Nginx.
 USAGE
 }
 
 while (($#)); do
     case "$1" in
         --windows-host)
-            [[ $# -ge 2 ]] || { echo "Для --windows-host требуется значение" >&2; exit 2; }
+            [[ $# -ge 2 ]] || { echo "--windows-host requires a value." >&2; exit 2; }
             WINDOWS_HOST="$2"; shift 2 ;;
         --windows-port)
-            [[ $# -ge 2 ]] || { echo "Для --windows-port требуется значение" >&2; exit 2; }
+            [[ $# -ge 2 ]] || { echo "--windows-port requires a value." >&2; exit 2; }
             WINDOWS_PORT="$2"; shift 2 ;;
         --server-name)
-            [[ $# -ge 2 ]] || { echo "Для --server-name требуется значение" >&2; exit 2; }
+            [[ $# -ge 2 ]] || { echo "--server-name requires a value." >&2; exit 2; }
             SERVER_NAME="$2"; shift 2 ;;
         --cert-dir)
-            [[ $# -ge 2 ]] || { echo "Для --cert-dir требуется значение" >&2; exit 2; }
+            [[ $# -ge 2 ]] || { echo "--cert-dir requires a value." >&2; exit 2; }
             CERT_DIR="$2"; shift 2 ;;
         --skip-upstream-check)
             SKIP_UPSTREAM_CHECK=1; shift ;;
         -h|--help)
             usage; exit 0 ;;
         *)
-            echo "Неизвестный параметр: $1" >&2
+            echo "Unknown option: $1" >&2
             usage
             exit 2 ;;
     esac
 done
 
 if [[ ! "$WINDOWS_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
-    echo "Некорректный --windows-host: используйте IPv4 или DNS-имя." >&2
+    echo "Invalid --windows-host: use an IPv4 address or DNS hostname." >&2
     exit 2
 fi
 if [[ ! "$WINDOWS_PORT" =~ ^[0-9]{1,5}$ ]] || ((10#$WINDOWS_PORT < 1 || 10#$WINDOWS_PORT > 65535)); then
-    echo "Некорректный --windows-port." >&2
+    echo "Invalid --windows-port." >&2
     exit 2
 fi
 if [[ ! "$SERVER_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
-    echo "Некорректный --server-name." >&2
+    echo "Invalid --server-name." >&2
     exit 2
 fi
 
@@ -71,12 +71,12 @@ if [[ -z "$CERT_DIR" ]]; then
     CERT_DIR="/etc/letsencrypt/live/${SERVER_NAME}"
 fi
 if [[ ! "$CERT_DIR" =~ ^/[A-Za-z0-9_./-]+$ || "$CERT_DIR" == *".."* ]]; then
-    echo "Некорректный --cert-dir: требуется абсолютный путь без '..'." >&2
+    echo "Invalid --cert-dir: an absolute path without '..' is required." >&2
     exit 2
 fi
 
 if ((EUID != 0)); then
-    command -v sudo >/dev/null 2>&1 || { echo "Запустите скрипт от root (sudo не найден)." >&2; exit 1; }
+    command -v sudo >/dev/null 2>&1 || { echo "Run this script as root (sudo was not found)." >&2; exit 1; }
     SUDO_ARGS=(
         --windows-host "$WINDOWS_HOST"
         --windows-port "$WINDOWS_PORT"
@@ -89,14 +89,14 @@ if ((EUID != 0)); then
     exec sudo -E bash "$0" "${SUDO_ARGS[@]}"
 fi
 
-command -v nginx >/dev/null 2>&1 || { echo "Nginx не установлен." >&2; exit 1; }
-command -v python3 >/dev/null 2>&1 || { echo "Для безопасной подстановки параметров нужен python3." >&2; exit 1; }
-command -v systemctl >/dev/null 2>&1 || { echo "Не найден systemctl; ожидается Ubuntu/Debian с systemd." >&2; exit 1; }
-[[ -f "$TEMPLATE" ]] || { echo "Не найден шаблон: $TEMPLATE" >&2; exit 1; }
-[[ -f "${CERT_DIR}/fullchain.pem" ]] || { echo "Не найден TLS-сертификат: ${CERT_DIR}/fullchain.pem" >&2; exit 1; }
-[[ -f "${CERT_DIR}/privkey.pem" ]] || { echo "Не найден TLS-ключ: ${CERT_DIR}/privkey.pem" >&2; exit 1; }
+command -v nginx >/dev/null 2>&1 || { echo "Nginx is not installed." >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "python3 is required for safe parameter substitution." >&2; exit 1; }
+command -v systemctl >/dev/null 2>&1 || { echo "systemctl was not found; Ubuntu/Debian with systemd is expected." >&2; exit 1; }
+[[ -f "$TEMPLATE" ]] || { echo "Template not found: $TEMPLATE" >&2; exit 1; }
+[[ -f "${CERT_DIR}/fullchain.pem" ]] || { echo "TLS certificate not found: ${CERT_DIR}/fullchain.pem" >&2; exit 1; }
+[[ -f "${CERT_DIR}/privkey.pem" ]] || { echo "TLS private key not found: ${CERT_DIR}/privkey.pem" >&2; exit 1; }
 [[ -d /etc/nginx/sites-available && -d /etc/nginx/sites-enabled ]] || {
-    echo "Не найдены /etc/nginx/sites-available и sites-enabled. Модуль рассчитан на стандартную структуру Nginx в Ubuntu." >&2
+    echo "/etc/nginx/sites-available and sites-enabled were not found. This module expects the standard Nginx directory layout on Ubuntu." >&2
     exit 1
 }
 
@@ -108,12 +108,12 @@ mkdir -p "$BACKUP_ROOT"
 BACKUP_DIR="$(mktemp -d "${BACKUP_ROOT}/llm-control-windows-proxy-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
 
 if ((SKIP_UPSTREAM_CHECK == 0)); then
-    command -v curl >/dev/null 2>&1 || { echo "Для проверки Windows /health нужен curl. Установите curl или используйте --skip-upstream-check." >&2; exit 1; }
-    echo "Проверка Windows LLM Control: ${UPSTREAM_URL}/health"
+    command -v curl >/dev/null 2>&1 || { echo "curl is required to check the Windows /health endpoint. Install curl or use --skip-upstream-check." >&2; exit 1; }
+    echo "Checking Windows LLM Control: ${UPSTREAM_URL}/health"
     if ! curl --fail --silent --show-error --connect-timeout 3 --max-time 8 "${UPSTREAM_URL}/health" >/dev/null; then
-        echo "Windows-ПК недоступен. Конфигурация Nginx не изменена." >&2
-        echo "Проверьте маршрут/VPN, Docker Compose, Windows Firewall и порт ${WINDOWS_PORT}." >&2
-        echo "Если проверка сейчас невозможна, повторите с --skip-upstream-check." >&2
+        echo "The Windows PC is unreachable. The Nginx configuration has not been changed." >&2
+        echo "Check the network route/VPN, Docker Compose, Windows Firewall, and port ${WINDOWS_PORT}." >&2
+        echo "If the health check cannot be performed now, retry with --skip-upstream-check." >&2
         exit 1
     fi
 fi
@@ -138,7 +138,7 @@ CHANGED=0
 rollback_on_error() {
     status=$?
     if ((status != 0 && CHANGED == 1)); then
-        echo "Ошибка установки. Восстанавливаю предыдущую конфигурацию..." >&2
+        echo "Installation failed. Restoring the previous configuration..." >&2
         if [[ -e "$BACKUP_DIR/sites-available-llm-control" || -L "$BACKUP_DIR/sites-available-llm-control" ]]; then
             rm -f "$AVAILABLE"
             cp -a "$BACKUP_DIR/sites-available-llm-control" "$AVAILABLE"
@@ -152,7 +152,7 @@ rollback_on_error() {
             rm -f "$ENABLED"
         fi
         nginx -t && systemctl reload nginx || true
-        echo "Резервная копия: $BACKUP_DIR" >&2
+        echo "Backup directory: $BACKUP_DIR" >&2
     fi
     rm -f "${RENDERED:-}"
     exit "$status"
@@ -189,8 +189,8 @@ trap - EXIT
 rm -f "$RENDERED"
 
 echo
-echo "Nginx успешно переключён на Windows LLM Control."
-echo "Публичный адрес: https://${SERVER_NAME}"
+echo "Nginx has been successfully switched to Windows LLM Control."
+echo "Public URL: https://${SERVER_NAME}"
 echo "Upstream: ${UPSTREAM_URL}"
-echo "Маршруты /, /api/* и /v1/* передаются на Windows."
-echo "Резервная копия предыдущего сайта: ${BACKUP_DIR}"
+echo "Routes /, /api/*, and /v1/* are forwarded to Windows."
+echo "Previous site backup: ${BACKUP_DIR}"
